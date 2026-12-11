@@ -99,7 +99,7 @@
       const layout = input[mode];
       if (!object(layout) || !Array.isArray(layout.elements) || layout.elements.length > 40) fail('The ' + mode + ' screen must contain no more than 40 objects.');
       const used = new Set();
-      result[mode] = {background: color(layout.background, '#101214', mode + ' background'), elements: layout.elements.map((element, index) => validateElement(element, index, used))};
+      result[mode] = {background: layout.background === 'transparent' ? 'transparent' : color(layout.background, '#101214', mode + ' background'), elements: layout.elements.map((element, index) => validateElement(element, index, used))};
     }
     if (new TextEncoder().encode(JSON.stringify(result)).length > MAX_LIBRARY_BYTES) fail('The screen layout library must be no larger than 12 MB. Use smaller images.');
     return result;

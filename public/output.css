@@ -1,5 +1,5 @@
-html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#000}
-#output-viewport{position:fixed;inset:0;overflow:hidden;background:#000}
-#output{position:absolute;left:50%;top:50%;transform-origin:center center;background:#000}
+html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent}
+#output-viewport{position:fixed;inset:0;overflow:hidden;background:transparent}
+#output{position:absolute;left:50%;top:50%;transform-origin:center center;background:transparent}
 .export .ck-bar-row,.export .ck-bar-fill{transition:none!important}
 .export .ck-vote-change{display:none!important}

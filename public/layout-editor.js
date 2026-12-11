@@ -387,7 +387,16 @@
       fields = [];
       nodes.inspector.replaceChildren();
       const screen = section(MODE_LABELS[mode] + ' screen');
-      colorField('Background', layout().background, value => { layout().background = value; }, screen, 'le-background');
+      const transparent = layout().background === 'transparent';
+      const backgroundRow = el('div', {class: 'le-background-options'});
+      const transparentLabel = el('label', {class: 'le-check'}), transparentInput = el('input', {type: 'checkbox', id: 'le-background-transparent', checked: transparent});
+      transparentLabel.append(transparentInput, el('span', {}, 'Transparent background (overlay media/video)'));
+      backgroundRow.append(transparentLabel, el('p', {class: 'le-help'}, 'Use this with an OBS browser source, transparent PNG, or other compositing workflow. The editor still shows a dark canvas for visibility.'));
+      screen.append(backgroundRow);
+      transparentInput.addEventListener('change', () => run(() => mutate('Change background transparency', current => {
+        current.background = transparentInput.checked ? 'transparent' : '#101214';
+      })));
+      if (!transparent) colorField('Background colour', layout().background, value => { layout().background = value; }, screen, 'le-background');
       const item = selected();
       if (!item) {
         const empty = el('div', {class: 'le-inspector-empty'});
