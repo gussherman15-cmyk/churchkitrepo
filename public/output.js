@@ -1,39 +1,118 @@
-'use strict';
-let lastId=null,resolveReady,latest=null,pageStarted=Date.now(),paintedPage=-1;
-const pageSize=12;
-window.ChurchKitOutputReady=new Promise(resolve=>resolveReady=resolve);
-const query=new URLSearchParams(location.search),exporting=query.has('export'),preview=query.has('preview')&&window.parent!==window;if(exporting)document.documentElement.classList.add('export');
-let previewActive=false,previewTimer=null;
-const $=id=>document.getElementById(id);
-function paint(s,page=0){
- $('output').dataset.mode=s.mode;$('results').hidden=s.mode!=='results';$('counting').hidden=s.mode!=='counting';$('church').textContent=s.churchName||'';$('logo').hidden=!s.logoDataUrl;if(s.logoDataUrl)$('logo').src=s.logoDataUrl;
- if(s.mode==='blank'){$('bars').replaceChildren();$('title').textContent='';$('footer').textContent='';return;}
- if(s.mode==='counting'){$('counting-title').textContent=s.sessionTitle||'Counting in progress';$('footer').textContent='';$('bars').replaceChildren();return;}
- $('title').textContent=s.sessionTitle;$('category').textContent=s.sessionType==='motion'?'MOTION RESULTS':'ELECTION RESULTS';
- const visible=s.candidates.slice(page*pageSize,(page+1)*pageSize),pages=Math.ceil(s.candidates.length/pageSize);
- $('results').classList.toggle('compact',visible.length>8);
- const bars=$('bars');bars.replaceChildren();bars.classList.toggle('split',visible.length>5);const max=Math.max(1,...s.candidates.map(c=>c.votes));
- for(const c of visible){const row=document.createElement('div');row.className='bar-row'+(s.sessionType==='election'&&c.votes>=s.threshold?' reached':'');const labels=document.createElement('div');labels.className='labels';const name=document.createElement('span');name.className='name';name.textContent=c.name;const count=document.createElement('strong');count.textContent=c.votes;const pct=document.createElement('small');pct.textContent=(c.votes/s.membersPresent*100).toFixed(1)+'%';count.append(pct);labels.append(name,count);row.append(labels);if(c.role){const role=document.createElement('div');role.className='role';role.textContent=c.role;row.append(role);}const track=document.createElement('div');track.className='track';const fill=document.createElement('div');fill.className='fill';fill.style.width=exporting?c.votes/max*100+'%':'0%';track.append(fill);row.append(track);bars.append(row);if(!exporting)requestAnimationFrame(()=>requestAnimationFrame(()=>fill.style.width=c.votes/max*100+'%'));}
- $('threshold').className='threshold';$('threshold').textContent=s.sessionType==='election'?s.thresholdPct+'% of '+s.membersPresent+' members present · '+s.threshold+' votes required to meet the threshold':s.membersPresent+' members present · percentages use members present';
- $('footer').textContent=(s.sessionType==='election'?'Whole no-vote papers: '+s.wholePapers+' · Results as published by the operator':'Results as published by the operator')+(pages>1?' · Page '+(page+1)+' of '+pages:'');
+"use strict";
+const query = new URLSearchParams(location.search);
+const exporting = query.has('export'), preview = query.has('preview') && window.parent !== window;
+const PAGE_DURATION = 10000, POLL_DELAY = 500;
+const renderer = window.ChurchKitScreenRenderer.create(document.getElementById('output'));
+let resolveReady, latest = null, pageStarted = Date.now(), paintedPage = -1, cycleKey = '', lastId = null;
+let previewActive = false, previewTimer = null, pageTimer = null, pollTimer = null, polling = false, fetching = false, firstSnapshotTimer = null;
+let stream = null, streamConnected = false;
+let snapshotSerial = 0;
+window.ChurchKitOutputReady = new Promise(resolve => { resolveReady = resolve; });
+if (exporting) document.documentElement.classList.add('export');
+
+function scaleStage() {
+  const viewport = document.getElementById('output-viewport');
+  const scale = Math.min(viewport.clientWidth / ChurchKitLayouts.WIDTH, viewport.clientHeight / ChurchKitLayouts.HEIGHT);
+  document.getElementById('output').style.transform = 'translate(-50%,-50%) scale(' + scale + ')';
 }
-async function rendered(){await document.fonts.ready;if($('logo').src&&!$('logo').hidden)await $('logo').decode().catch(()=>{});await new Promise(requestAnimationFrame);return true;}
-window.ChurchKitRenderExport=async(s,page=0)=>{paint(s,page);return rendered();};
-function acceptSnapshot(s){latest=s;if(lastId!==s.id){lastId=s.id;pageStarted=Date.now();paintedPage=-1;}}
-function paintCurrent(){if(!latest)return;const pages=Math.max(1,Math.ceil((latest.candidates?.length||0)/pageSize));const page=exporting?0:Math.floor((Date.now()-pageStarted)/10000)%pages;if(paintedPage!==page){paint(latest,page);paintedPage=page;}}
-async function refresh(){try{const response=await fetch('/api/output',{cache:'no-store'});if(!response.ok)throw new Error('Output unavailable');acceptSnapshot(await response.json());paintCurrent();await rendered();resolveReady(true);}catch{ /* Keep last deliberately published frame during a transient connection loss. */ }finally{if(!exporting)setTimeout(refresh,500);}}
-function updatePreview(){
- clearTimeout(previewTimer);previewTimer=null;
- if(!previewActive||document.hidden||!latest)return;
- paintCurrent();rendered().then(()=>resolveReady(true));
- if((latest.candidates?.length||0)>pageSize)previewTimer=setTimeout(updatePreview,1000);
+new ResizeObserver(scaleStage).observe(document.getElementById('output-viewport'));
+scaleStage(); renderer.render({mode: 'blank'}, {animate: false});
+
+function acceptSnapshot(value) {
+  if (!value || !['blank', 'counting', 'results', 'scripture'].includes(value.mode)) return false;
+  if (value.id && value.id === latest?.id && value.mode === latest.mode && value.layoutRevision === latest.layoutRevision && (!value.layout || latest.layout)) return false;
+  const next = {...value};
+  if (!next.layout && latest?.mode === next.mode && latest?.layoutRevision === next.layoutRevision) next.layout = latest.layout;
+  // Count changes and candidate reordering do not restart the page clock.
+  const nextCycle = [next.mode, next.sessionType || '', next.sessionTitle || ''].join('\u0000');
+  if (cycleKey !== nextCycle) { cycleKey = nextCycle; pageStarted = Date.now(); paintedPage = -1; }
+  latest = next; lastId = next.id || null; snapshotSerial++;
+  clearTimeout(firstSnapshotTimer); firstSnapshotTimer = null;
+  return true;
 }
-if(preview){
- window.addEventListener('message',event=>{
-  if(event.source!==window.parent||event.origin!==location.origin||event.data?.type!=='churchkit:preview-state')return;
-  const {active,output}=event.data;previewActive=active===true;
-  if(output&&['blank','counting','results'].includes(output.mode))acceptSnapshot(output);
-  updatePreview();
- });
- document.addEventListener('visibilitychange',updatePreview);
-}else refresh();
+function currentPage() {
+  const pages = ChurchKitLayouts.pageCount(latest, latest?.layout);
+  return exporting ? 0 : Math.floor((Date.now() - pageStarted) / PAGE_DURATION) % pages;
+}
+function paintCurrent() {
+  if (!latest) return;
+  const page = currentPage();
+  renderer.render(latest, {layout: latest.layout, page, animate: !exporting && page === paintedPage});
+  paintedPage = page;
+  renderer.whenReady().then(() => resolveReady(true)).catch(() => {});
+}
+function schedulePages() {
+  clearTimeout(pageTimer); pageTimer = null;
+  if (preview || exporting || !latest || ChurchKitLayouts.pageCount(latest, latest.layout) <= 1) return;
+  const remaining = PAGE_DURATION - (Date.now() - pageStarted) % PAGE_DURATION;
+  pageTimer = setTimeout(() => { paintCurrent(); schedulePages(); }, Math.max(25, remaining));
+}
+function updatePreview() {
+  clearTimeout(previewTimer); previewTimer = null;
+  if (!previewActive || document.hidden || !latest) return;
+  paintCurrent();
+  if (ChurchKitLayouts.pageCount(latest, latest.layout) > 1) {
+    const remaining = PAGE_DURATION - (Date.now() - pageStarted) % PAGE_DURATION;
+    previewTimer = setTimeout(updatePreview, Math.max(25, remaining));
+  }
+}
+function displaySnapshot(value) {
+  if (!acceptSnapshot(value)) return;
+  if (preview) updatePreview(); else { paintCurrent(); schedulePages(); }
+}
+window.ChurchKitRenderExport = async (snapshot, page = 0) => {
+  renderer.render(snapshot, {layout: snapshot?.layout, page, animate: false});
+  return renderer.whenReady();
+};
+
+async function refresh() {
+  if (fetching) return;
+  fetching = true;
+  const startedAtSerial = snapshotSerial;
+  try {
+    const address = '/api/output' + (lastId ? '?since=' + encodeURIComponent(lastId) : '');
+    const response = await fetch(address, {cache: 'no-store'});
+    if (response.status !== 304) {
+      if (!response.ok) throw new Error('Output unavailable');
+      const value = await response.json();
+      if (snapshotSerial === startedAtSerial) displaySnapshot(value);
+    }
+  } catch { /* Preserve the last public frame during a temporary connection loss. */ }
+  finally {
+    fetching = false;
+    if (polling && !exporting) { clearTimeout(pollTimer); pollTimer = setTimeout(refresh, POLL_DELAY); }
+  }
+}
+function startPolling() {
+  if (polling) return;
+  polling = true; clearTimeout(pollTimer); pollTimer = null; void refresh();
+}
+function stopPolling() { polling = false; clearTimeout(pollTimer); pollTimer = null; }
+function openStream() {
+  if (typeof EventSource !== 'function') { startPolling(); return; }
+  stream = new EventSource('/api/output/events');
+  const receive = event => {
+    try { const value = JSON.parse(event.data); if (!['blank', 'counting', 'results', 'scripture'].includes(value?.mode)) return; streamConnected = true; stopPolling(); displaySnapshot(value); }
+    catch { /* A malformed event cannot replace the last public frame. */ }
+  };
+  stream.addEventListener('output', receive); stream.addEventListener('message', receive);
+  stream.onopen = () => { streamConnected = true; stopPolling(); };
+  stream.onerror = () => { streamConnected = false; startPolling(); };
+  firstSnapshotTimer = setTimeout(() => { if (!latest) startPolling(); }, 1500);
+}
+if (preview) {
+  window.addEventListener('message', event => {
+    if (event.source !== window.parent || event.origin !== location.origin || event.data?.type !== 'churchkit:preview-state') return;
+    previewActive = event.data.active === true;
+    if (event.data.output) acceptSnapshot(event.data.output);
+    updatePreview();
+  });
+  document.addEventListener('visibilitychange', updatePreview);
+} else if (exporting) {
+  // PNG helpers receive an explicit frozen snapshot through RenderExport.
+  // A single initial read also keeps a directly opened export page useful.
+  void refresh();
+} else openStream();
+window.addEventListener('pagehide', () => {
+  stream?.close(); stopPolling(); clearTimeout(firstSnapshotTimer); clearTimeout(pageTimer); clearTimeout(previewTimer); renderer.destroy();
+}, {once: true});

@@ -1,66 +1,65 @@
-# ChurchKit 0.4.1 release validation
+# ChurchKit 0.5.0 release validation
 
-Date: 11 December 2026. Target: Windows x64. Delivery: full application folder ZIP, one-time 0.3.0 migration ZIP and signed small-update container.
+Date: 11 December 2026. Target: Windows x64. Delivery: full application folder ZIP, one-time 0.3.0 migration ZIP and signed small application update.
 
-## Executed automated checks
+## Application checks
 
-The initial **0.4.0 development suite passed 104 Node tests**, with zero failures or skips. These include the existing election, ProPresenter, media and package regressions, plus the update verifier, bootstrap, GitHub transport, desktop controller and HTTP save fence.
+The development run passed **160 Node tests**, with zero failures or skips. The source suite covers the existing election, ProPresenter, media, archive, bootstrap, GitHub and update regressions. New tests cover validated screen objects, local layout persistence, private draft restoration, live counting, hidden-count privacy, scripture output, streamed events, image/layout reuse and the Chrome speech lifecycle. The release workflow repeats the Node and package gates on Windows.
 
-The **0.4.1 source passed 108 Node tests**, with zero failures or skips in the development environment. Eleven focused offline publisher checks also passed, covering draft lookup, pagination, upload verification, published-release immutability and exact-tag protection. The release workflow repeats the Node tests and signed packaging checks on Windows.
+### Screen model and server
 
-The subsequent [Windows CI run 48711994462](https://github.com/gussherman15-cmyk/churchkitrepo/actions/runs/48711994462), for commit `e43b620ad581672e00cfdf7e248f07fdd45dffdc`, passed its expanded test gate with no failures and one platform-specific symlink skip, then completed signed packaging and asset upload. Final draft publication failed afterward; 0.4.1 fixes that publishing step while keeping the application runtime behavior unchanged. The release workflow reruns the test and packaging gates for each release; the earlier run is not evidence of a completed 0.4.1 publication.
+- Three fresh, validated default layouts load identically in Node and the browser.
+- Finite geometry, object IDs, permitted bindings, colour/font/image formats, object counts and encoded library sizes are checked before a layout is saved.
+- Images are embedded PNG/JPEG/WebP. External URLs, SVG and executable content cannot become image objects. Text is rendered literally.
+- Saved layouts and private drafts each use optimistic revisions, including draft deletion. Invalid/stale designs do not replace saved work. Close/update verifies the draft is still retained before reporting success. Private drafts remain separate from the audience and restore after restarting.
+- Showing counting requires a saved, valid session. Accepted count changes then update output automatically. Hiding removes candidate names, counts, attendance and audit information from the public snapshot.
+- Impossible live tallies are saved privately, switch to the waiting screen, and require deliberately showing counting again after correction.
+- Switching to scripture stops live election output. Clearing scripture cannot accidentally clear an election screen.
+- The public event stream contains only display data. Unchanged embedded layout data is omitted after the initial frame. Reconnecting sends a full frame; unchanged polling responses use HTTP304.
+- Layout and election mutations follow the existing cookie/origin/client-header checks and update freeze. Large layout libraries are absent from startup bootstrap data.
 
-| Area | Evidence |
-| --- | --- |
-| Signed update verification | Generated Ed25519 fixtures; exact signed manifest; unknown/wrong key, altered signature, changed hashes, truncation, trailing bytes, decompression limits and incompatible runtime/schema rejected |
-| Archive safety | Unsafe paths, links, unpacked entries, out-of-range files, wrong application name/version/entry point rejected |
-| Recovery state | Separate stage, pending restart, attempting boot and healthy states; startup failure recovery; deliberate rollback; sequence high-water retained; pending restart cancellation |
-| Bootstrap | Single-instance lock before journal access; fixed entry point; selected payload version; caught load failure recorded before exit |
-| Build helpers | Real ASAR wrapping and signed-package round trip; incorrect signing key rejected before build mutation; tampered bundled payload rejected; three-level archive paths checked by both syntax gates; archive writes awaited before inspection |
-| GitHub | Repository/asset matching, HTTPS/CDN redirects, bounded response size, exact download length, draft/prerelease handling, missing releases and rate limits |
-| Desktop update flow | Actual verifier and journal behind chooser/download; saved work awaited before freeze/activation; failed saving or active work prevents update; restart failure cancels pending state and releases interaction |
-| Automatic checks | Begin after UI health acknowledgment, at least 30 seconds later; persisted six-hour throttle; never automatically download or install |
-| IPC | All nine update handlers validate the main renderer and frame before dispatch |
-| Server fence | Incomplete request bodies, pending publication/inspection and active media jobs block restart; frozen mutations receive 503; reads remain available; cancellation restores saving |
-| Existing application | Candidate add/save/import, exact thresholds, publication privacy, ProPresenter contracts, media queue and safe output paths remain covered |
+### Chrome speech
 
-Source syntax validation covers standalone scripts, executable inline scripts, embedded workers and locally referenced assets. The package build validates both `app.asar` (fixed bootstrap) and `churchkit-base.asar` (signed application), with compatibility metadata and public trust files checked together.
+- Twelve launcher tests cover standard Windows Chrome detection, native executable metadata/version checks, shell-safe arguments, dedicated profile creation, idempotent launch, owned-window focus, settings persistence, process exit/forwarding, and retryable owned-process shutdown. Windows subprocesses and filesystem paths are injected in these tests.
+- Ten helper tests cover normal permission prompting, capture only after an operator start, duplicate starts, final/interim fallback delivery, pending microphone cancellation, fatal errors, immediate track release, stream loss, retired sessions, retries and shutdown. Recognition and microphone events are simulated.
+- Eight real HTTP bridge tests cover separate operator/helper authentication, ordered replay and duplicate prevention, bounded/validated events, private transcripts, final delivery before end, shutdown, orphaned connections, stale-session reconnects, failed process-close update guards and a stop during delayed launch.
+- Seven VerseCue adapter tests cover replay/deduplication, final delivery before Stop completes, fatal/gap handling, language switching, failed launches, late-launch cancellation and the existing in-browser/Parakeet paths.
+- A real Chromium helper page connected to the actual authenticated server passed three groups of simulated speech/microphone checks: initial permission and final ordering; chosen microphone and Romanian speech; and denied permission without retry. It reported no page errors or horizontal overflow at 560 px and 360 px, with controls at least 46 px high.
+- Four real VerseCue browser groups passed with a controlled helper: saved Chrome selection restores without activating/downloading Parakeet; the Record/Stop buttons receive and persist final speech over authenticated events; recording blocks updates; and close drains final text into IndexedDB, propagates a forced save failure, and restores transcript/provider state on reload. No JavaScript or console errors occurred. The Electron side never acquired the Chrome microphone.
+- The server blocks updates throughout recording and stopping, and retains the guard if the owned Chrome process cannot close. Helper final events remain deliverable while the application closes.
+- Real Google Chrome, Google's online recognition service and a physical Windows microphone are not available in this development environment. Automated microphone/recognition simulation does not establish live service accuracy or availability on the target PC.
 
-## Browser checks
+### Browser integration
 
-The Settings update interface was exercised with the actual server and VerseCue module, using a mocked native desktop bridge. Six flow groups passed with no page errors or unexpected console errors. They covered configuration, release check/download/review, chooser cancellation, discard, recovery, text-only release notes, actual recording protection, election save failure, explicit IndexedDB transcript persistence and releasing the UI fence after activation failure.
+Three Chromium/server suites exercised the actual application files:
 
-The update interface was visually inspected at 1366×768 and 900px wide: controls remained reachable and readable, with no horizontal overflow. A separate packaged-payload harness checks candidate creation by mouse and Enter, validation, save/reload, fixed publication, clear, original AGM imports and the deferred media/VerseCue startup paths.
+| Suite | Passed checks | Scope |
+| --- | ---: | --- |
+| Visual layout editor | 19 groups | Text, fonts, colours, geometry, dragging, eight resize handles, single-action undo/redo, keyboard focus, layer ordering, image upload, validation, private drafts, explicit saving, import/export, reset/discard, conflicting editor windows, retained-draft checks and undo-to-clean recovery |
+| Combined shell and live counting | 9 groups | Single switch, durable saves, ten rapid increments, stable focused controls/rows, invalid-count hiding, hidden saves/reload, lazy startup, close/update draft persistence and bilingual scripture output |
+| Audience renderer | 8 groups | Keyed animated counts/reordering, live event delivery, stable pagination, deterministic export, reduced motion, scripture fit, hidden/blank privacy, preview messaging, generic objects and polling fallback |
+
+The suites reported no page or console errors. The editor was checked at1366×768,1440×900 and1024×768 with no horizontal overflow. At1366×768, the full canvas fits above the status bar and the inspector scrolls independently. The live-counting shell was checked at1366×768.
+
+The live test added ten votes to a candidate starting at10 and verified exactly20 in both the saved session and audience. The focused control and audience row retained their DOM identity. Bar lengths use attendance as the denominator, including a leader's67→68 update changing its bar from67% to68%.
+
+The output test verified that working event streaming made no repeated output GET requests, and that a delayed polling response could not overwrite a newer event. Custom five-candidate pagination exported exactly the requested page, with pixel-identical repeated renders and animations disabled. Reduced-motion output displayed final values immediately. Unsaved designs survived both the close and update preparation hooks without appearing publicly.
+
+Screenshots of sample layouts are in [docs/SCREEN-EDITOR.md](docs/SCREEN-EDITOR.md). These checks ran in headless Chromium with the real local server, not a native Windows desktop session.
 
 ## Release artifact gates
 
-`npm run build:win` runs source checks, creates the runtime folder, wraps the application in the fixed bootstrap, signs its bundled payload and runs the package gate. `scripts/package-release.py` is responsible for the release ZIPs and metadata. The delivery process then checks:
+`npm run build:win` checks source syntax, creates the Windows runtime folder, wraps the application in the fixed bootstrap, signs its base payload and checks both ASAR archives. `npm run build:update` produces and verifies the small signed update. `scripts/package-release.py` builds and hashes the release assets, verifies uploaded files, and publishes only a complete draft at its original source tag.
 
-- The exact packaged payload served in browser QA.
-- Every full-ZIP runtime file against the built application folder.
-- The signed small-update file against the expected version and payload.
-- Only three application resources in the 0.3.0 migration, with the original 0.3.0 executable and runtime unchanged.
-- Private-key exclusion from source, application and release artifacts.
+The same runtime generation, bootstrap API and data schema are retained. Existing election/settings files remain compatible; saved layouts and drafts use new separate JSON files. New editor code and image assets are loaded only when the editor or an active audience screen needs them. Normal startup still avoids the large VerseCue module, media-tool probes and editor assets.
 
-The migration checker uses the exact previously delivered 0.3.0 executable/archive hashes, copies the proposed resources into an isolated fixture, and verifies that the fixed bootstrap selects the signed baseline. This is a filesystem/bootstrap proof, not execution of the Windows binary.
+The update verifier continues to check Ed25519 signatures, payload hashes, archive bounds, trusted publisher, compatibility and increasing versions/sequences before activation. Installation waits for durable application saves; an unsuccessful startup can recover to the preceding verified application. Private signing-key material is excluded from source and release assets.
 
-## Startup preservation
+## Platform limits
 
-The 0.3.0 folder-based launcher is retained: normal launches do not unpack the entire runtime and media tools. Automatic update checks run after startup, and the bootstrap performs local signature/hash checks only. No media tool is started for an ordinary Overview/VoteCue startup. MediaCue and VerseCue still load their costly work when first opened.
+Native Windows GUI launch/restart, physical ProPresenter output, microphone inference, printer output and a live Windows media download were not executed in this development environment. The GitHub release workflow builds and runs the automated gates on Windows. Browser integration and deterministic render/export checks do not claim an on-site ProPresenter test.
 
-The historical 0.3.0 report, including the 726 MB repeated-extraction finding and 21-to-8 local-request comparison, is retained in `validation/0.3.0.md`. Those are previous-release diagnostic measurements, not new Windows launch benchmarks.
-
-## Scope of signing and recovery
-
-The signing key verifies application update payloads using a pinned public key. The Windows executable has no Authenticode certificate. Embedded Electron ASAR-integrity enforcement was already disabled in the delivered 0.3.0 runtime; no fuse is disabled or changed by the migration. The fixed bootstrap independently verifies the bundled and selected application payloads.
-
-Routine updates are accepted only for the same runtime generation, bootstrap API and data schema. Full runtime/tool/trust changes need an explicit full upgrade. Application rollback preserves data and is not a substitute for independent election/transcript backups.
-
-## Not executed in this environment
-
-**Native Windows launch, installation and restart were not executed here.** The environment cannot run the Windows desktop process. The earlier standard installer tooling also encountered a host socket restriction. The optional NSIS command now packages the already wrapped folder with `--prepackaged`; it is intended for a native Windows developer machine and is not the delivered ZIP flow.
-
-Real microphone inference, printer output, live Windows YouTube downloads and physical ProPresenter output remain acceptance checks on the church computer. ProPresenter/media unit tests use controlled mocks. No automatic-check test claims a release was published to GitHub.
+The Windows executable has no Authenticode certificate. Application updates use the existing pinned ChurchKit publisher signature. The optional NSIS installer is not the distributed installation path; the Windows ZIP contains the ready-to-run folder.
 
 ## Re-run
 
@@ -71,8 +70,8 @@ npm run check
 $env:CHURCHKIT_UPDATE_SIGNING_KEY = 'C:\private\ChurchKit-Release-Signing-Key.pem'
 npm run build:win
 npm run check:package
-npm run build:update -- --notes release-notes/0.4.1.md
-python scripts/package-release.py package --tag v0.4.1 --notes release-notes/0.4.1.md
+npm run build:update -- --notes release-notes/0.5.0.md
+python scripts/package-release.py package --tag v0.5.0 --notes release-notes/0.5.0.md
 ```
 
-Keep the signing key outside the repository. Only the matching public key is shipped in the application.
+Keep the signing key outside the repository. Only its matching public key is shipped.

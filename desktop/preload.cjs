@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('churchkitDesktop',Object.freeze({
  exportSlide:()=>ipcRenderer.invoke('churchkit:export-slide'),
  printHTML:html=>ipcRenderer.invoke('churchkit:print',html),
  openHelp:()=>ipcRenderer.invoke('churchkit:help'),
+ selectChromeExecutable:()=>ipcRenderer.invoke('churchkit:chrome-speech-select'),
  getUpdateStatus:()=>ipcRenderer.invoke('churchkit:update-status'),
  chooseUpdate:()=>ipcRenderer.invoke('churchkit:update-choose'),
  installUpdate:id=>ipcRenderer.invoke('churchkit:update-install',id),

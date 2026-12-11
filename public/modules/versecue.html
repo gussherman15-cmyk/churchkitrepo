@@ -5227,11 +5227,11 @@ window.ChurchKitVerseBridge.installTransport();
   notice('Speech recognition could not start. Quit and reopen VerseCue.');
  }
  function configureChromeSpeech(){
-  const supported=!!(window.SpeechRecognition||window.webkitSpeechRecognition)&&!!window.AutoChromeSpeech;
+  const supported=(window.ChurchKitVerseBridge?.chromeSpeechSupported?.()??!!(window.SpeechRecognition||window.webkitSpeechRecognition))&&!!window.AutoChromeSpeech;
   state.nativeEngineReady=supported;state.speechModelState=supported?'ready':'unsupported';state.availableSpeechLanguages=['en','ro'];
   $('#language').title='Chrome recognizes the selected English or Romanian language using its online speech service.';
   $('.propresenter-note').textContent='VerseCue sends text from your selected translations through a Message. Chrome speech recognition uses its online service; ProPresenter connects over your local network.';
-  if(!supported)notice('Chrome speech recognition is unavailable in this browser. Open this HTML in Google Chrome or choose Parakeet.');
+  if(!supported)notice(window.ChurchKitVerseBridge?.chromeSpeechMessage?.()||'Chrome speech recognition is unavailable in this browser. Open this HTML in Google Chrome or choose Parakeet.');
   else if(!state.bibleWarning)notice('');
   refreshLanguageControls();state.settingsHub?.renderModels?.();updateButtons();
  }
@@ -5245,6 +5245,7 @@ window.ChurchKitVerseBridge.installTransport();
   try{
    if(value==='chrome'){
     if(window.VerseCueBrowserHost)await NativeBridge.request('engine.suspend',{}, {timeoutMs:20000});
+    await window.ChurchKitVerseBridge?.prepareChromeSpeech?.();
     configureChromeSpeech();
    }else{
     state.nativeEngineReady=false;state.speechModelState='loading';state.availableSpeechLanguages=SpeechLanguages.forModel(state.speechModelId).map(profile=>profile.code);refreshLanguageControls();
@@ -5378,8 +5379,8 @@ window.ChurchKitVerseBridge.installTransport();
   state.session=freshSession();
   try{
    state.store=new LocalStore();await state.store.init();state.storageReady=true;
-   const provider=await state.store.get('settings','speech-provider');if(['parakeet','chrome'].includes(provider?.value?.provider))state.speechProvider=provider.value.provider;if(/Electron\//i.test(navigator.userAgent))state.speechProvider='parakeet';
-   if(chromeSpeech()){state.availableSpeechLanguages=['en','ro'];state.nativeEngineReady=!!(window.SpeechRecognition||window.webkitSpeechRecognition);state.speechModelState=state.nativeEngineReady?'ready':'unsupported';}
+   const provider=await state.store.get('settings','speech-provider');if(['parakeet','chrome'].includes(provider?.value?.provider))state.speechProvider=provider.value.provider;if(/Electron\//i.test(navigator.userAgent)&&!window.ChurchKitVerseBridge?.usesChromeHelper?.())state.speechProvider='parakeet';
+   if(chromeSpeech()){await window.ChurchKitVerseBridge?.prepareChromeSpeech?.();state.availableSpeechLanguages=['en','ro'];state.nativeEngineReady=window.ChurchKitVerseBridge?.chromeSpeechSupported?.()??!!(window.SpeechRecognition||window.webkitSpeechRecognition);state.speechModelState=state.nativeEngineReady?'ready':'unsupported';}
    const preferences=await state.store.get('settings','preferences');
    const display=await state.store.get('settings','display');state.displaySettings=SessionTools.validateSettings(display?.value);applyDisplaySettings();
    let output=await state.store.get('settings','propresenter');

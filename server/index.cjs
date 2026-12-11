@@ -3,11 +3,13 @@ const http=require('node:http');
 const fs=require('node:fs');
 const path=require('node:path');
 const os=require('node:os');
-const {randomBytes}=require('node:crypto');
+const {randomBytes,randomUUID}=require('node:crypto');
 const {writeJSON,readJSON}=require('./storage.cjs');
 const Election=require('./election.cjs');
+const Layouts=require('../public/screen-layouts.js');
 const {createProPresenterLink}=require('./propresenter.cjs');
 const {createMediaManager}=require('./media.cjs');
+const {createChromeSpeechBridge}=require('./chrome-speech.cjs');
 const APP_VERSION=require('../package.json').version;
 const DEFAULT_SETTINGS={churchName:'',propresenter:{host:'127.0.0.1',port:1025,scriptureMessageId:'',electionMessageId:'',referenceToken:'Reference',verseToken:'Verse',titleToken:'Title',resultsToken:'Results'}};
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.json':'application/json','.mp4':'video/mp4','.mp3':'audio/mpeg'};
@@ -18,23 +20,74 @@ function createChurchKitServer(options={}){
  const publicDir=path.join(__dirname,'..','public');
  fs.mkdirSync(dataDir,{recursive:true});fs.mkdirSync(mediaDir,{recursive:true});
  const settingsFile=path.join(dataDir,'settings.json'),electionFile=path.join(dataDir,'election.json');
+ const layoutsFile=path.join(dataDir,'screen-layouts.json'),draftFile=path.join(dataDir,'screen-layouts-draft.json');
+ const savedLayouts=readJSON(layoutsFile,{revision:0,layouts:Layouts.defaultLayouts()});
+ let designs={revision:savedLayouts.revision||0,layouts:Layouts.validateLayouts(savedLayouts.layouts)};
+ let draft=readJSON(draftFile,null);
  const savedSettings=readJSON(settingsFile,DEFAULT_SETTINGS);
  let settings={...DEFAULT_SETTINGS,...savedSettings,propresenter:{...DEFAULT_SETTINGS.propresenter,...savedSettings.propresenter}};
  const saved=readJSON(electionFile,{revision:0,session:Election.emptySession()});
  let election={revision:saved.revision||0,session:Election.validateSession(saved.session)};
  // Restarts never re-publish an election or replay a ProPresenter trigger.
  let output=Election.publicSnapshot(election.session,'blank');
+ let counting={visible:false,error:null};
  let origin='',serverPort=0,publishing=false,updateFrozen=false,activeWrites=0;
  const cookie=randomBytes(32).toString('hex');
- const eventClients=new Set();
- function emit(type,data){for(const res of eventClients) res.write('event: '+type+'\ndata: '+JSON.stringify(data)+'\n\n');}
+ const eventClients=new Map(),outputClients=new Map();
+ const layoutKey=snapshot=>snapshot.mode+':'+snapshot.layoutRevision;
+ function transferOutput(previous,next){
+  if(previous&&layoutKey(previous)===layoutKey(next)){const {layout,...small}=next;return small;}
+  return next;
+ }
+ function writeEvent(res,type,data){
+  if(res.destroyed)return;
+  // A disconnected or stalled projector must not accumulate unlimited images.
+  if(res.writableLength>16*1024*1024){res.destroy();return;}
+  res.write('event: '+type+'\ndata: '+JSON.stringify(data)+'\n\n');
+ }
+ function sendOutput(clients,res){
+  const previous=clients.get(res),key=layoutKey(output);
+  const value=previous===key?transferOutput(output,output):output;
+  writeEvent(res,'output',value);clients.set(res,key);
+ }
+ function emit(type,data){
+  for(const res of eventClients.keys()){
+   if(type==='output')sendOutput(eventClients,res);else writeEvent(res,type,data);
+  }
+  if(type==='output')for(const res of outputClients.keys())sendOutput(outputClients,res);
+ }
+ function setOutput(snapshot){
+  output=snapshot.mode==='blank'?snapshot:{...snapshot,layoutRevision:designs.revision,layout:designs.layouts[snapshot.mode]};
+  emit('output',output);return output;
+ }
+ function setCounting(visible,error=null){counting={visible,error};emit('counting',counting);}
+ function refreshLiveCount(){
+  if(counting.visible){
+   try{setOutput({...Election.publicSnapshot(election.session,'results'),live:true});}
+   catch(error){setCounting(false,'Counting hidden: '+error.message);setOutput(Election.publicSnapshot(election.session,'counting'));}
+  }else if(output.mode==='counting')setOutput(Election.publicSnapshot(election.session,'counting'));
+ }
+ function startEvents(req,res,clients,publicOnly=false){
+  res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store','Connection':'keep-alive','X-Accel-Buffering':'no'});
+  res.write(': ChurchKit connected\n\n');clients.set(res,null);sendOutput(clients,res);
+  if(!publicOnly)writeEvent(res,'counting',counting);
+  const timer=setInterval(()=>{if(!res.destroyed)res.write(': ping\n\n');},20000);
+  const cleanup=()=>{clients.delete(res);clearInterval(timer);};req.on('close',cleanup);res.on('close',cleanup);
+ }
+ function currentDraft(){return draft&&draft.baseRevision===designs.revision&&draft.layouts?draft:null;}
+ function draftRevision(){return draft&&draft.baseRevision===designs.revision&&Number.isSafeInteger(draft.draftRevision)?draft.draftRevision:0;}
+ function checkDraftRevision(value){
+  if(value!==draftRevision())throw Object.assign(new Error('The layout draft changed in another window. Export your preview before choosing Reload saved layouts.'),{statusCode:409,draftConflict:true});
+ }
+ function assertOutputIdle(){if(publishing)throw Object.assign(new Error('An output change is already in progress. Wait for it to finish.'),{statusCode:409});}
  const pp=options.pp||createProPresenterLink({getConfig:()=>settings.propresenter});
  const media=options.media||createMediaManager({dataDir,mediaDir,toolsDir,onChange:jobs=>emit('media',jobs)});
+ const speech=createChromeSpeechBridge({launcher:options.chromeSpeechLauncher,...options.chromeSpeechOptions});
  function json(res,value,status=200){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value));}
- async function body(req){
+ async function body(req,limit=16*1024*1024){
   if(!(req.headers['content-type']||'').startsWith('application/json')) throw Object.assign(new Error('Use JSON for this request.'),{statusCode:415});
   const chunks=[];let bytes=0;
-  for await(const chunk of req){bytes+=chunk.length;if(bytes>16*1024*1024)throw Object.assign(new Error('Request too large.'),{statusCode:413});chunks.push(chunk);}
+  for await(const chunk of req){bytes+=chunk.length;if(bytes>limit)throw Object.assign(new Error('Request too large.'),{statusCode:413});chunks.push(chunk);}
   try{return JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}');}catch{throw new Error('Invalid JSON.');}
  }
  function authorize(req){
@@ -55,16 +108,55 @@ function createChurchKitServer(options={}){
   try{
    if(req.headers.host!=='127.0.0.1:'+serverPort) return json(res,{error:'Use the local ChurchKit address.'},403);
    const url=new URL(req.url,origin),p=url.pathname;
-   const isOutput=p==='/output'||p==='/output.html'||p==='/api/output';
+   const isOutput=p==='/output'||p==='/output.html'||p==='/api/output'||p==='/api/output/events';
    securityHeaders(res,isOutput);
-   if(p==='/api/output'&&req.method==='GET')return json(res,output);
+   if(p==='/api/output'&&req.method==='GET'){
+    if(url.searchParams.get('since')===output.id){res.writeHead(304,{'Cache-Control':'no-store'});res.end();return;}
+    return json(res,output);
+   }
+   if(p==='/api/output/events'&&req.method==='GET')return startEvents(req,res,outputClients,true);
+   if(p.startsWith('/api/chrome-speech/helper/')){
+    speech.authorizeHelper(req);
+    if(p==='/api/chrome-speech/helper/commands'&&req.method==='GET')return speech.connectHelper(req,res);
+    // Keep final speech delivery available during shutdown. These routes cannot
+    // start recording or change any election, layout or application settings.
+    if(p==='/api/chrome-speech/helper/ready'&&req.method==='POST')return json(res,speech.ready(await body(req,128*1024)));
+    if(p==='/api/chrome-speech/helper/event'&&req.method==='POST')return json(res,speech.helperEvent(await body(req,128*1024)));
+    return json(res,{error:'Unknown speech helper route.'},404);
+   }
    if(p.startsWith('/api/')){
     authorize(req);
     if(!['GET','HEAD'].includes(req.method)){
      if(updateFrozen)return json(res,{error:'ChurchKit is saving and restarting for an update. Try again after it opens.'},503);
      activeWrites++;countedWrite=true;
     }
-    if(p==='/api/bootstrap'&&req.method==='GET')return json(res,{version:APP_VERSION,settings,election,output,media:media.list(),paths:{dataDir,mediaDir,toolsDir},outputUrl:origin+'/output'});
+    if(p==='/api/chrome-speech/status'&&req.method==='GET')return json(res,await speech.status());
+    if(p==='/api/chrome-speech/start'&&req.method==='POST')return json(res,await speech.start(await body(req,16384)));
+    if(p==='/api/chrome-speech/stop'&&req.method==='POST')return json(res,speech.stop(await body(req,16384)));
+    if(p==='/api/chrome-speech/open'&&req.method==='POST'){await body(req,16384);return json(res,await speech.open());}
+    if(p==='/api/chrome-speech/events'&&req.method==='GET')return speech.connectOperator(req,res,url);
+    if(p==='/api/bootstrap'&&req.method==='GET')return json(res,{version:APP_VERSION,settings,election,output,counting,layoutRevision:designs.revision,media:media.list(),paths:{dataDir,mediaDir,toolsDir},outputUrl:origin+'/output'});
+    if(p==='/api/layouts'&&req.method==='GET')return json(res,{...designs,draft:currentDraft(),draftRevision:draftRevision()});
+    if(p==='/api/layouts'&&req.method==='POST'){
+     const b=await body(req);assertOutputIdle();
+     if(b.revision!==designs.revision)return json(res,{error:'The screen layouts changed in another window. Export your draft, then reload the saved layouts.',conflict:true,revision:designs.revision},409);
+     checkDraftRevision(b.draftRevision);
+     const next={revision:designs.revision+1,layouts:Layouts.validateLayouts(b.layouts)};
+     writeJSON(layoutsFile,next);designs=next;
+     // Older drafts are ignored by their base revision even if disk cleanup fails.
+     draft=null;try{fs.rmSync(draftFile,{force:true});}catch{}
+     if(output.mode!=='blank')setOutput({...output,id:randomUUID(),publishedAt:new Date().toISOString()});
+     emit('layouts',{revision:designs.revision});
+     return json(res,{...designs,draft:null,draftRevision:0,output,counting});
+    }
+    if(p==='/api/layouts/draft'&&req.method==='POST'){
+     const b=await body(req);
+     if(b.baseRevision!==designs.revision)return json(res,{error:'The saved layouts changed in another window. Export your draft before reloading.',conflict:true,revision:designs.revision},409);
+     checkDraftRevision(b.draftRevision);
+     const next={baseRevision:designs.revision,draftRevision:draftRevision()+1,layouts:b.layouts===null?null:Layouts.validateLayouts(b.layouts),savedAt:new Date().toISOString()};
+     // Keep a deletion revision so a stale window cannot recreate a discarded draft.
+     writeJSON(draftFile,next);draft=next;return json(res,{saved:true,baseRevision:next.baseRevision,draftRevision:next.draftRevision,savedAt:next.savedAt,...(next.layouts===null?{draft:null}:{})});
+    }
     if(p==='/api/settings'&&req.method==='GET')return json(res,settings);
     if((p==='/api/settings'||p==='/api/pp/config')&&req.method==='POST'){
      const b=await body(req);const prop=b.propresenter||b;
@@ -87,7 +179,32 @@ function createChurchKitServer(options={}){
      const b=await body(req);
      if(b.revision!==election.revision) return json(res,{error:'This election changed in another window. Reload before editing.',conflict:true,revision:election.revision},409);
      const next={revision:election.revision+1,session:Election.validateSession(b.session)};
-     writeJSON(electionFile,next);election=next;emit('election',election);return json(res,election);
+     writeJSON(electionFile,next);election=next;emit('election',{revision:election.revision});
+     const previous=output;refreshLiveCount();
+     return json(res,{...election,counting,...(previous!==output?{output:transferOutput(previous,output)}:{})});
+    }
+    if(p==='/api/election/counting'&&req.method==='POST'){
+     const b=await body(req);assertOutputIdle();
+     if(typeof b.show!=='boolean')throw new Error('Choose whether to show counting.');
+     // Hiding must still work when another window has saved a newer count.
+     if(b.show&&b.revision!==election.revision)return json(res,{error:'Save the latest count before showing counting.',conflict:true,revision:election.revision},409);
+     const next=Election.publicSnapshot(election.session,b.show?'results':'counting');
+     setCounting(b.show);setOutput({...next,...(b.show?{live:true}:{})});
+     return json(res,{output,counting});
+    }
+    if(p==='/api/output/scripture'&&req.method==='POST'){
+     const b=await body(req);assertOutputIdle();
+     if(typeof b.reference!=='string'||!b.reference.trim()||b.reference.length>300||typeof b.text!=='string'||!b.text.trim()||b.text.length>20000)throw new Error('Choose a scripture reference and passage before showing it.');
+     if(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(b.reference+b.text))throw new Error('Scripture contains unsupported control characters.');
+     setCounting(false);setOutput({mode:'scripture',id:randomUUID(),reference:b.reference,text:b.text,churchName:settings.churchName,publishedAt:new Date().toISOString()});
+     return json(res,{output,counting});
+    }
+    if(p==='/api/output/clear'&&req.method==='POST'){
+     const b=await body(req);assertOutputIdle();
+     if(!['scripture','election','all'].includes(b.kind))throw new Error('Choose the screen to hide.');
+     const matches=b.kind==='all'||b.kind==='scripture'&&output.mode==='scripture'||b.kind==='election'&&['results','counting'].includes(output.mode);
+     if(matches){setCounting(false);setOutput(Election.publicSnapshot(election.session,'blank'));}
+     return json(res,{output,counting});
     }
     if(p==='/api/election/publish'&&req.method==='POST'){
      const b=await body(req);
@@ -100,12 +217,11 @@ function createChurchKitServer(options={}){
       if(next.mode==='blank')await pp.clear('election');
       else await pp.showElection({title:next.sessionTitle,results:Election.resultsText(next)});
      }else if(b.destination!=='web')throw new Error('Choose an output destination.');
-     output=next;emit('output',output);return json(res,{output,destination:b.destination});
+     setCounting(false);setOutput(next);return json(res,{output,counting,destination:b.destination});
      }finally{publishing=false;}
     }
     if(p==='/api/events'&&req.method==='GET'){
-     res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store','Connection':'keep-alive'});res.write(': ChurchKit connected\n\n');eventClients.add(res);
-     const timer=setInterval(()=>res.write(': ping\n\n'),20000);req.on('close',()=>{eventClients.delete(res);clearInterval(timer);});return;
+     return startEvents(req,res,eventClients);
     }
     if(p==='/api/media/status'&&req.method==='GET')return json(res,await media.status({refresh:url.searchParams.get('refresh')==='1'}));
     if(p==='/api/media/jobs'&&req.method==='GET')return json(res,media.list());
@@ -123,7 +239,7 @@ function createChurchKitServer(options={}){
     return json(res,{error:'Unknown API route.'},404);
    }
    if(req.method!=='GET'&&req.method!=='HEAD')return json(res,{error:'Method not allowed.'},405);
-   let route=p==='/'?'/index.html':p==='/output'?'/output.html':p;
+   let route=p==='/'?'/index.html':p==='/output'?'/output.html':p==='/speech-helper'?'/speech-helper.html':p;
    let decoded;try{decoded=decodeURIComponent(route);}catch{return json(res,{error:'Invalid path.'},400);}
    const file=path.resolve(publicDir,'.'+decoded);
    if(!file.startsWith(publicDir+path.sep))return json(res,{error:'Not found.'},404);
@@ -133,20 +249,21 @@ function createChurchKitServer(options={}){
    res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream','Content-Length':stat.size,'Cache-Control':'no-cache'});
    if(req.method==='HEAD')res.end();else fs.createReadStream(file).pipe(res);
   }catch(error){
-   if(!res.headersSent)json(res,{error:error.message||'The operation failed.',possiblyApplied:!!error.possiblyApplied},error.statusCode||400);else res.end();
+   if(!res.headersSent)json(res,{error:error.message||'The operation failed.',possiblyApplied:!!error.possiblyApplied,...(error.draftConflict?{conflict:true,draftConflict:true,revision:designs.revision,draftRevision:draftRevision()}:{})},error.statusCode||400);else res.end();
   }finally{if(countedWrite)activeWrites--;}
  }
  const server=http.createServer(handler);server.requestTimeout=45000;server.headersTimeout=15000;
  function assertCanUpdate(){
+  if(speech.recording)throw new Error('Stop Chrome speech recording and let the last phrase save before updating.');
   if(publishing||activeWrites)throw new Error('Wait for the current save, media check or ProPresenter operation to finish before updating.');
   if(media.list().some(job=>['queued','running','processing','downloading'].includes(job.status)))throw new Error('Finish or cancel the active MediaCue downloads before updating.');
  }
- return {dataDir,mediaDir,toolsDir,server,media,pp,get origin(){return origin;},
+ return {dataDir,mediaDir,toolsDir,server,media,pp,speech,get origin(){return origin;},
   assertCanUpdate,
   freezeForUpdate(){assertCanUpdate();updateFrozen=true;},
   cancelUpdate(){updateFrozen=false;},
-  async listen(port=47821){await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',()=>{server.removeListener('error',reject);resolve();});});serverPort=server.address().port;origin='http://127.0.0.1:'+serverPort;return origin;},
-  async close(){for(const res of eventClients)res.end();await media.shutdown();await new Promise(resolve=>server.close(resolve));}
+  async listen(port=47821){await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',()=>{server.removeListener('error',reject);resolve();});});serverPort=server.address().port;origin='http://127.0.0.1:'+serverPort;speech.setOrigin(origin);return origin;},
+  async close(){await speech.close();for(const res of [...eventClients.keys(),...outputClients.keys()])res.end();await media.shutdown();await new Promise(resolve=>server.close(resolve));}
  };
 }
 if(require.main===module){

@@ -1,14 +1,18 @@
 # ChurchKit for Windows
 
-**Version 0.4.1 · development preview · Windows 10/11, x64**
+**Version 0.5.0 · development preview · Windows 10/11, x64**
 
-ChurchKit brings VerseCue, the AGM election controller and a YouTube media downloader into one Windows desktop workspace. The supplied VerseCue engine and embedded Bible data are retained. VoteCue now runs directly inside the shared interface, with a straightforward candidate form, automatic saving and deliberate publication to the audience.
+ChurchKit brings VerseCue, the AGM election controller and a YouTube media downloader into one Windows desktop workspace. The supplied VerseCue engine and embedded Bible data are retained. VoteCue now runs directly inside the shared interface, with a straightforward candidate form, automatic saving, a live-count switch and editable audience layouts.
 
-## What changed in 0.4.1
+## What changed in 0.5.0
 
-This patch improves Windows packaging and GitHub release publication. It fixes nested archive paths, waits for completed archive writes, preserves Windows line endings in signed release notes, and makes verified build-time tool downloads more resilient. The application interface, runtime generation and saved-data format are unchanged.
+**Editable audience screens and live vote counting.** Open **Layouts** to arrange the vote-count, waiting and scripture screens on a 1920 × 1080 canvas. Add images, text, shapes and live result bars; move and resize them; change fonts, colours and alignment. Save a layout to apply it to the audience. Unsaved edits are retained as a private draft.
 
-If you already have **0.4.0**, open **Settings → Updates**, check for updates, download **0.4.1**, then choose **Install and restart** when ready. The one-time 0.3.0 upgrade and full download below also install 0.4.1.
+VoteCue now has one **Show counting / Hide counting** switch. While shown, each saved **+1**, **−1** or exact count updates the audience display with animated bars and totals. Hiding switches to the waiting layout without candidate names or counts. There is no separate publish step for each change.
+
+**Chrome online speech is available in the Windows app.** VerseCue can use an installed Google Chrome through a dedicated microphone helper. The first recording asks for permission in Chrome; once it is listening you can minimise the helper and keep working in ChurchKit. See [Chrome speech setup](docs/CHROME-SPEECH.md).
+
+If you already have **0.4.0 or 0.4.1**, open **Settings → Updates**, check for updates, download **0.5.0**, then choose **Install and restart**. This remains a small application update using your existing runtime and media tools.
 
 ## Update system introduced in 0.4.0
 
@@ -18,33 +22,33 @@ If you already have **0.4.0**, open **Settings → Updates**, check for updates,
 - **Settings → Updates → Check for updates** shows the available version, size and release notes. Choose **Download update**, review it, then **Install and restart** when you are ready. ChurchKit never installs or restarts automatically.
 - **Choose update file** lets you import the same `.churchkit-update` file from a USB drive or another computer.
 - Updates must pass the pinned publisher signature, size, hash, archive structure and runtime compatibility checks before installation. A GitHub asset alone cannot authorize application code.
-- Installation saves election work and loaded transcript data first. Recording, queued/running media downloads, pending saves and active ProPresenter operations prevent a restart. Editing and new API writes are held while the restart completes.
+- Installation saves election work, private layout drafts and loaded transcript data first. Recording, queued/running media downloads, pending saves and active ProPresenter operations prevent a restart. Editing and new API writes are held while the restart completes.
 - The last working application remains available. An update that fails to confirm startup falls back on the next launch. **Backup and recovery → Restore previous version and restart** provides deliberate recovery after a successfully installed update.
 - The fast folder-based launch from 0.3.0 remains: no repeated whole-application extraction, deferred MediaCue dependency checks and first-use VerseCue loading.
 
 ### One-time upgrade from 0.3.0
 
-Use **ChurchKit-0.4.1-Upgrade-from-0.3.0.zip** to avoid downloading the whole application again.
+Use **ChurchKit-0.5.0-Upgrade-from-0.3.0.zip** to avoid downloading the whole application again.
 
 1. Close ChurchKit completely. Extract the small upgrade ZIP into a separate folder.
 2. Open the existing folder containing `ChurchKit.exe`, then open its `resources` folder.
 3. Make a backup copy of the existing `app.asar` as `app-0.3.0-backup.asar`.
 4. Copy the three files from the upgrade's `resources` folder into the existing `resources` folder. Allow `app.asar` to be replaced. Keep the existing `tools` folder and all other files.
-5. Run the existing `ChurchKit.exe`. Open **Settings → Updates** and check that the current version is **0.4.1**.
+5. Run the existing `ChurchKit.exe`. Open **Settings → Updates** and check that the current version is **0.5.0**.
 
 After this one-time change, future routine updates are installed from inside ChurchKit. This upgrade is specific to the supplied 0.3.0 Windows x64 folder release. If the initial upgrade cannot start, close ChurchKit, replace the new `app.asar` with your saved `app-0.3.0-backup.asar`, and reopen it. This first migration does not rely on the in-app recovery system already being installed.
 
 ### New installation, or upgrade from 0.1.0/0.2.0
 
-1. Extract **all** of **ChurchKit-0.4.1-Windows.zip** into a permanent folder, such as `Documents\ChurchKit`.
+1. Extract **all** of **ChurchKit-0.5.0-Windows.zip** into a permanent folder, such as `Documents\ChurchKit`.
 2. Open that folder and run **ChurchKit.exe**. Keep the executable, `resources`, `locales`, DLLs and other supplied files together. Create a shortcut to this executable for subsequent launches.
 3. Open **Settings** to name the workspace, then use the applications in the left sidebar.
 
-The application name, saved-session format and data locations are retained. Existing elections and settings load automatically; the audience page starts blank until you deliberately publish. Run one version of ChurchKit at a time. There is no installer or self-extracting launch wrapper in this ZIP, and ordinary launches from your own folder do not need administrator rights.
+The application name, saved-session format and data locations are retained. Existing elections and settings load automatically; the audience page starts blank until you deliberately show a screen. Run one version of ChurchKit at a time. There is no installer or self-extracting launch wrapper in this ZIP, and ordinary launches from your own folder do not need administrator rights.
 
 The Windows executable does not have an Authenticode certificate. The new signature verifies ChurchKit update payloads; it does not remove a Windows unrecognised-publisher notice. Native Windows launch/restart, your physical ProPresenter, microphone and printer still need verification on your PC. See `VALIDATION.md` for checks performed here.
 
-The full folder includes the runtime, yt-dlp, FFmpeg, FFprobe and Deno. An end user does not need Python, Node.js or a separate media-tool installation. Internet access is needed for GitHub update checks, YouTube downloads and the first speech-model download. Local Bible searching, saved elections and manually imported update files work offline.
+The full folder includes the runtime, yt-dlp, FFmpeg, FFprobe and Deno. An end user does not need Python, Node.js or a separate media-tool installation. Internet access is needed for GitHub update checks, YouTube downloads, Chrome online speech and the first Parakeet model download. Local Bible searching, saved elections and manually imported update files work offline.
 
 ## Publishing future updates
 
@@ -56,8 +60,9 @@ Open **VerseCue** for the existing English/Romanian Bible search, reference reco
 
 - The supplied built-in Bible data and original license/credit material are retained.
 - Manual Bible search is ready without a speech-model download.
-- Live transcription requires selecting and downloading a model inside VerseCue. The small English model is approximately 136 MB, the multilingual CPU model approximately 670 MB, and the GPU model approximately 1.26 GB, plus a runtime download. These sizes come from the supplied model catalog.
-- Speech processing uses the original on-device Parakeet engine in the Windows app. Model performance depends on your hardware. The Chrome online speech option is disabled inside Electron.
+- Local transcription uses the original on-device Parakeet engine. Select and download a model inside VerseCue: the small English model is approximately 136 MB, the multilingual CPU model approximately 670 MB, and the GPU model approximately 1.26 GB, plus a runtime download. These sizes come from the supplied model catalog; performance depends on your hardware.
+- **Chrome online speech** uses Google Chrome 135 or later installed on the same PC and needs internet access. Select Chrome in VerseCue, press Record, then allow the microphone in the helper window. Choose the microphone in that helper; Chrome and ChurchKit have separate microphone settings. After it shows Listening, minimise it and control Record/Stop from VerseCue. Audio is processed by Google's online speech service. No local model download or Google API key is needed for this option.
+- Chrome opens only on demand and uses a dedicated ChurchKit profile. Normal startup does not launch Chrome or scan its version. English, Romanian and the existing automatic language switching remain available. A missing/old Chrome installation, denied permission or a network/service failure produces a visible error; Parakeet remains available offline after its model is downloaded.
 - New profiles start with automatic scripture projection **off**. Turn it on deliberately in VerseCue after testing its matching and projection settings.
 - Shared computer address, API port and scripture Message mapping come from **PresenterLink**. VerseCue retains scripture-specific accuracy, bilingual display and automatic-output settings.
 - Use VerseCue's export tools to back up transcripts, imported Bibles and other data. These are stored in the application's local browser profile.
@@ -68,8 +73,8 @@ Open **VerseCue** for the existing English/Romanian Bible search, reference reco
 
 1. Open **VoteCue**. Select **Election** or **Motion**.
 2. For an election, type a **Candidate name**, optionally add a role, then click **Add candidate** or press **Enter**. The candidate appears immediately and the name field is ready for the next entry. You can add candidates before entering attendance.
-3. Enter a session title, the number of members present and the passing threshold. These settings save when you leave the field. They are also committed before publication and closing the application.
-4. Use each candidate's plus/minus controls or enter an exact vote count. Motions use **For / Against / Abstain**. **Order** and **Layout** let you choose how to view the tally.
+3. Enter a session title, the number of members present and the passing threshold. These settings save when you leave the field. They are also committed before showing counting and closing the application.
+4. Use each candidate's **+1 / −1** controls or enter an exact vote count. Motions use **For / Against / Abstain**. **Order** and **Layout** let you choose how to view the tally.
 5. The **Saved** indicator confirms successful persistence. If a save fails, a banner keeps the issue visible and offers **Retry save**, **Download current copy** and **Reload saved session**. Keep a backup before replacing unsaved work.
 6. Use the top **Backup** button to keep an independent JSON copy. Expand **Print & backup** for older AGM/ChurchKit session import, ballots, scrutineer sheets, results reports and new-session controls. Expand **Ballot & branding** for logos, letterhead and voting instructions.
 
@@ -79,20 +84,34 @@ Each candidate may receive up to the number of members present. Multiple candida
 
 New changes append timestamped activity entries. The activity history is a local administrative record, not a tamper-proof or independently certified ballot ledger. Editing setup and switching vote type preserve existing candidate and motion tallies and history. Resetting counts, removing a candidate with recorded votes, importing a session and starting a new session use an in-app confirmation.
 
-### Publish results deliberately
+### Show or hide live counting
 
-The editable tally is private. The **Audience screen** panel previews exactly what is currently published. Tally edits never automatically replace that published frame.
+The **Audience screen** panel previews the actual screen being displayed. Use its single switch:
 
-- **Publish results** freezes the latest saved snapshot for the audience.
-- **Show counting** publishes only the session title/branding and a waiting message; candidate names, counts and audit records are excluded from that public response.
-- **Clear screen** clears the ChurchKit audience display, including when an unfinished private edit cannot be saved. With the ProPresenter destination selected, **Clear ProPresenter** also clears the mapped election Message.
-- Choose **ProPresenter + audience screen** to send text through the shared connection as well as updating the graphical audience page. A successful API acknowledgement does not prove the physical output is visible: check ProPresenter's audience screen and Message theme.
-- Further count adjustments remain private until you publish again.
-- Restarting ChurchKit restores the private session but starts its audience page blank. It does not automatically clear or replay an already visible Message in ProPresenter.
+- **Show counting** validates and saves the current session, then shows live results. Each subsequent saved count updates the bars and totals automatically. Rapid clicks retain the latest complete tally; the display animates from its current value to the new value.
+- **Hide counting** shows the editable waiting screen. Candidate names, votes, attendance, threshold totals and audit history are excluded from that public snapshot. Counting can continue privately.
+- An impossible tally is kept in the private session for correction and automatically hides live counting. Correct it, then deliberately show counting again.
+- Opening a scripture screen stops live election output. Subsequent private election edits do not overwrite scripture.
+- Restarting ChurchKit restores the private session and layout draft, but starts its audience page blank. It does not automatically clear or replay a Message already visible in ProPresenter.
+
+Use **Edit screen** in the audience panel to design the vote-count screen. Open **Layouts** in the sidebar to switch between vote-count, waiting and scripture designs.
 
 **Open audience screen** creates a separate audience window. Move it to your display and press **F11** for fullscreen; **Esc** leaves fullscreen. The audience page is also available at `http://127.0.0.1:47821/output` while ChurchKit is open.
 
-Expand **More output options** and use **Export PNG slides** to capture the deliberately published results at 1920 × 1080 in the desktop app. Results use up to 12 candidates per page; the audience display cycles through larger candidate lists every 10 seconds. For more than one page, the exporter saves every page from the same frozen snapshot into a new results folder. Import those PNGs into ProPresenter when that fits your production workflow.
+Expand **More output options** and use **Export PNG slides** to capture the displayed design at 1920 × 1080 in the desktop app. Each result-bar object can use up to 12 candidates per page. The audience screen advances through larger lists every 10 seconds without restarting pagination on each vote. The exporter captures every page from one snapshot. Import the PNGs into ProPresenter for a static presentation.
+
+### Design the screens
+
+1. Open **Layouts**, then choose the vote-count, waiting or scripture screen.
+2. Select an object on the canvas or in the object list. Drag to move it and drag a corner to resize it. Use the position and size fields for precise placement.
+3. Add a text box, image, rectangle, live text field or vote bars. Image files are embedded PNG, JPEG or WebP, up to 3 MB each; the complete layout library is limited to 12 MB.
+4. Use the inspector to set fonts, size, weight, text alignment and colours. Bars have separate name, total, secondary text, normal-bar, threshold-reached and track colours, plus one/two-column arrangement and candidates per page.
+5. Duplicate objects, change their layer order or delete them. Undo and redo include canvas moves. When the canvas has focus, arrow keys move the selection by one pixel; hold Shift for ten pixels.
+6. **Save layout** applies your design to the audience. Until then, the canvas is a private preview. Unsaved drafts are retained separately across close/restart and updates; saving a draft does not make it live. Import/export JSON keeps an independent copy of all three designs.
+
+Text can be static or linked to live data such as the session title, candidate results, scripture reference and verse. Linked fields change with the selected content. Choose ordinary text when you want your own unchanging wording. The editor changes ChurchKit's audience-page designs; it does not edit ProPresenter's native themes or presentations. Ballot printing keeps its separate **Ballot & branding** settings.
+
+In **VerseCue**, use **Show on audience screen** on a verse card to display that passage with the saved scripture layout. **Hide scripture** clears only scripture, leaving an election screen alone. These explicit audience controls work independently of the existing ProPresenter Message controls and do not enable automatic scripture projection.
 
 Print commands open the Windows print dialog. Choose a printer or **Microsoft Print to PDF** when you want a PDF copy. Print a sample before the meeting to check paper size, margins, logos and the number of candidate rows.
 
@@ -125,7 +144,7 @@ Each module clears only its configured Message. The app does not create or repla
 
 ### Animated bars inside ProPresenter
 
-ProPresenter documents a **Web page** fill for a slide object. On the **same PC** as ChurchKit, enter `http://127.0.0.1:47821/output` for that fill. The page reads the published snapshot over local HTTP and therefore does not rely on browser BroadcastChannel sharing.
+ProPresenter documents a **Web page** fill for a slide object. On the **same PC** as ChurchKit, enter `http://127.0.0.1:47821/output` for that fill. The page receives accepted display changes over a local event stream, with a polling fallback. Images and unchanged layout data are reused between count updates. The edited fonts, images and animated bars are rendered by this page; ProPresenter Message tokens carry text and do not reproduce this design.
 
 Rehearse this in your installed ProPresenter version: embedded web rendering and refresh behavior have not been tested against your actual installation. Native Message output and PNG export remain alternative presentation paths. The Web page address is loopback-only; a ProPresenter computer elsewhere on the LAN can use the Message API connection but cannot load this loopback page from your ChurchKit computer. No native NDI sender is bundled in this version.
 
@@ -147,13 +166,13 @@ The bundled media versions and checksums are recorded in `tools/manifest.json`. 
 
 | Data | Windows location |
 | --- | --- |
-| Settings, election session and media queue | `%APPDATA%\ChurchKit` |
+| Settings, election session, saved layouts, private layout draft and media queue | `%APPDATA%\ChurchKit` |
 | Downloaded media | Your Windows Videos folder, inside `ChurchKit` |
 | Verified application updates and recovery journal | `%LOCALAPPDATA%\ChurchKit\Updates\churchkit-win-x64-e45.7.0-b1` |
 | VerseCue models, Bible imports and transcript history | ChurchKit's local Electron browser profile |
 | Exported JSON, PNG and printed PDFs | The location you choose |
 
-**Settings → Files on this computer** displays the actual paths and has folder buttons. Deleting the program does not automatically delete your sessions or media. The application binds its local server only to `127.0.0.1:47821`; keep that port available. Private API changes require the app session, matching origin and client header. Candidate/audit data is never included in the public output API until the appropriate results are explicitly published, and audit records are never included there.
+**Settings → Files on this computer** displays the actual paths and has folder buttons. Deleting the program does not automatically delete your sessions or media. The application binds its local server only to `127.0.0.1:47821`; keep that port available. Private API changes require the app session, matching origin and client header. Candidate data is included in the public output API only when results are deliberately shown. Audit records and unsaved design drafts are never included there.
 
 ## Develop or rebuild
 
@@ -169,7 +188,7 @@ npm run check
 npm start
 $env:CHURCHKIT_UPDATE_SIGNING_KEY = 'C:\private\ChurchKit-Release-Signing-Key.pem'
 npm run build:win
-npm run build:update -- --notes release-notes/0.4.1.md
+npm run build:update -- --notes release-notes/0.5.0.md
 ```
 
 `fetch-windows-tools.cjs` downloads the manifest's exact official upstream releases, verifies the archive SHA-256, extracts only the listed executables and verifies each extracted file. The default Windows build produces a ready-to-run application folder at `dist/win-unpacked`; open `ChurchKit.exe` in that folder. Build commands run the source syntax gate, package the application, create the fixed bootstrap and signed base, then validate both archives and their compatibility. The private signing key must match `updater/trust.json`; keep it outside the repository. You can repeat the packaged check with `npm run check:package`. To create a conventional per-user installer on a Windows development machine, run `npm run build:win:installer`. This release distributes the application folder in a ZIP; the installer target has not been executed on native Windows during this development session. Building and changing the source requires reviewing the licenses of any redistributed dependencies.
@@ -178,7 +197,7 @@ For browser-only development, `npm run start:web` starts the same local server, 
 
 ### Validation included
 
-Automated tests cover ProPresenter request contracts and error handling, election thresholds, privacy of unpublished counts, optimistic save conflicts, fixed publication snapshots, restart behavior, invalid tallies, legacy session import, printable content escaping, packaged-script syntax, media argument validation, queue processing, failed/cancelled/interrupted jobs and output-file confinement. ProPresenter and media process tests use controlled local mocks, not claims of physical integration. See `VALIDATION.md` for the executed checks and their limits.
+Automated tests cover ProPresenter request contracts, exact election thresholds, hidden-count privacy, live saving/output, layout and draft validation/persistence, streamed events, optimistic conflicts, restart behavior, legacy session import, print escaping, archive syntax, media processing and signed updates. ProPresenter and media process tests use controlled local mocks, not claims of physical integration. See `VALIDATION.md` for the executed checks and their limits.
 
 The browser interface is also exercised with headless Chromium. Windows desktop launch, actual microphone inference, printer behavior and a real ProPresenter/YouTube round trip are acceptance checks for your PC.
 

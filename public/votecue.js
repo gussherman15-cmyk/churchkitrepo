@@ -199,7 +199,7 @@
       get('vc-type-election').setAttribute('aria-pressed',String(state.sessionType === 'election'));
       get('vc-type-motion').setAttribute('aria-pressed',String(state.sessionType === 'motion'));
       get('vc-threshold-field').hidden = state.sessionType !== 'election';
-      get('vc-threshold-summary').textContent = state.membersPresent ? (state.sessionType === 'election' ? `${thresholdFor(state.membersPresent,state.thresholdPct)} votes required · ${state.thresholdPct}% of ${state.membersPresent} members present.` : `Counting For, Against and Abstain for ${state.membersPresent} members present.`) : 'You can start counting now. Enter attendance before publishing results.';
+      get('vc-threshold-summary').textContent = state.membersPresent ? (state.sessionType === 'election' ? `${thresholdFor(state.membersPresent,state.thresholdPct)} votes required · ${state.thresholdPct}% of ${state.membersPresent} members present.` : `Counting For, Against and Abstain for ${state.membersPresent} members present.`) : 'You can start counting now. Enter attendance before showing live counts.';
       get('vc-list-options').hidden = state.sessionType !== 'election';
       get('vc-candidate-form').hidden = state.sessionType !== 'election';
       get('vc-add-status').hidden = state.sessionType !== 'election';
@@ -213,21 +213,34 @@
       get('vc-total').textContent = state.sessionType === 'election' ? `${state.candidates.length} candidate${state.candidates.length === 1 ? '' : 's'} · ${total} selections recorded` : `${total} votes counted`;
       let warning = '';
       if (state.membersPresent) {
-        if (state.sessionType === 'motion' && total > state.membersPresent) warning = 'The motion total exceeds the members present. Check the counts before publishing.';
-        if (state.sessionType === 'election' && state.candidates.some(c => c.votes + state.wholePapers > state.membersPresent)) warning = 'A candidate count plus whole no-vote papers exceeds the members present. Check the tally before publishing.';
+        if (state.sessionType === 'motion' && total > state.membersPresent) warning = 'The motion total exceeds the members present. Correct it before showing live counts.';
+        if (state.sessionType === 'election' && state.candidates.some(c => c.votes + state.wholePapers > state.membersPresent)) warning = 'A candidate count plus whole no-vote papers exceeds the members present. Correct it before showing live counts.';
       }
       get('vc-tally-warning').hidden = !warning; get('vc-tally-warning').textContent = warning;
+      settleCandidateOrder();
     }
+    function settleCandidateOrder() {
+      if(state.sessionType!=='election'||state.candidateOrder!=='leading')return;
+      const list=get('vc-candidate-list');
+      // Keep a focused tally in place for repeated mouse clicks and keyboard
+      // entry. Reorder the existing rows once the operator leaves that tally.
+      if(list.contains(doc.activeElement))return;
+      const rows=new Map([...list.children].filter(row=>row.dataset.candidateId).map(row=>[row.dataset.candidateId,row]));
+      if(rows.size!==state.candidates.length)return;
+      const orderedRows=ordered({...state,sessionType:'election'}).map(candidate=>rows.get(String(candidate.id)));
+      if(orderedRows.some((row,index)=>row!==list.children[index]))list.append(...orderedRows);
+    }
+    get('vc-candidate-list').addEventListener('focusout',()=>setTimeout(settleCandidateOrder,0));
     function renderSettings() { renderSummary(); renderFooter(); }
     function controls(label, value, setValue, identity) {
       const box = doc.createElement('div'); box.className = 'vc-vote-controls';
-      const minus = doc.createElement('button'); minus.type = 'button'; minus.className = 'vc-count-button'; minus.textContent = '−'; minus.setAttribute('aria-label','Subtract one vote from ' + label);
+      const minus = doc.createElement('button'); minus.type = 'button'; minus.className = 'vc-count-button vc-count-minus'; minus.textContent = '−1'; minus.setAttribute('aria-label','Subtract one vote from ' + label);
       const input = doc.createElement('input'); input.className = 'vc-count-input'; input.id = identity; input.type = 'number'; input.min = '0'; input.max = String(MAX_COUNT); input.step = '1'; input.inputMode = 'numeric'; input.value = String(value); input.setAttribute('aria-label',label + ' votes');
-      const plus = doc.createElement('button'); plus.type = 'button'; plus.className = 'vc-count-button'; plus.textContent = '+'; plus.setAttribute('aria-label','Add one vote to ' + label);
-      let current = value;
+      const plus = doc.createElement('button'); plus.type = 'button'; plus.className = 'vc-count-button vc-count-plus'; plus.textContent = '+1'; plus.setAttribute('aria-label','Add one vote to ' + label);
+      let current = value,feedbackTimer;
       const update = next => {
         next = count(next,label + ' votes'); input.removeAttribute('aria-invalid');
-        if (current !== next) setValue(next);
+        if (current !== next) {setValue(next);box.classList.add('vc-count-changed');clearTimeout(feedbackTimer);feedbackTimer=setTimeout(()=>box.classList.remove('vc-count-changed'),240);}
         current = next; input.value = String(next); minus.disabled = next === 0;
       };
       countBindings.set(identity,{input,label,apply:update,value:()=>current});

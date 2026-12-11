@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {createChurchKitServer} = require('../server/index.cjs');
 const Election = require('../server/election.cjs');
+const Layouts = require('../public/screen-layouts.js');
 
 function session(changes = {}) {
   return {...Election.emptySession(), sessionTitle: 'Board election', churchName: 'Test Church', membersPresent: 100,
@@ -340,4 +341,165 @@ test('pending publication and media inspection prevent restart and both success 
   assert.equal(failed.status, 400); assert.match(failed.json.error, /Video inspection failed/);
   assert.doesNotThrow(() => f.app.freezeForUpdate()); f.app.cancelUpdate();
   assert.equal((await f.save(session({sessionTitle: 'Still usable'}), 1)).status, 200);
+});
+
+test('show counting streams saved changes, hide removes candidate data, and restart stays private', async t => {
+  const f = await fixture(t);
+  const changeVisibility = (show, revision) => f.request('/api/election/counting', {method:'POST', authorized:true, data:{show,revision}});
+  await f.save(session(), 0);
+  assert.equal((await changeVisibility(true, 0)).status, 409);
+  const shown = await changeVisibility(true, 1);
+  assert.equal(shown.status, 200); assert.equal(shown.json.counting.visible, true);
+  assert.equal(shown.json.output.live, true); assert.ok(shown.json.output.layout);
+  const changed=session(); changed.candidates[0].votes++;
+  const saved=await f.save(changed,1);
+  assert.equal(saved.json.counting.visible,true);
+  assert.equal(saved.json.output.candidates[0].votes,68);
+  assert.equal(saved.json.output.layout,undefined,'unchanged embedded images are not resent with every tally');
+  assert.equal((await f.request('/api/output')).json.candidates[0].votes,68);
+  const hidden=await changeVisibility(false,0);
+  assert.equal(hidden.status,200,'hiding is possible even with a stale local revision');
+  assert.equal(hidden.json.counting.visible,false); assert.equal(hidden.json.output.mode,'counting');
+  assert.equal(hidden.json.output.candidates,undefined);
+  changed.candidates[0].votes++;
+  const privateSave=await f.save(changed,2);
+  assert.equal(privateSave.json.output.mode,'counting');
+  assert.equal(privateSave.json.output.candidates,undefined);
+  assert.equal((await f.request('/api/output')).text.includes('Alice Example'),false);
+  await changeVisibility(true,3); await f.restart();
+  const boot=(await f.request('/api/bootstrap',{authorized:true})).json;
+  assert.equal(boot.counting.visible,false); assert.equal(boot.output.mode,'blank');
+  assert.equal(boot.election.session.candidates[0].votes,69);
+  assert.equal(boot.layouts,undefined,'large design libraries are deferred until the editor opens');
+  assert.equal(f.calls.length,0,'live web display does not repeatedly trigger ProPresenter Messages');
+});
+
+test('an invalid live tally is saved privately and hides counting until deliberately shown again', async t => {
+  const f=await fixture(t); await f.save(session(),0);
+  await f.request('/api/election/counting',{method:'POST',authorized:true,data:{revision:1,show:true}});
+  const invalid=session();invalid.candidates[0].votes=101;
+  const response=await f.save(invalid,1);
+  assert.equal(response.status,200);assert.equal(response.json.session.candidates[0].votes,101);
+  assert.equal(response.json.counting.visible,false);assert.match(response.json.counting.error,/exceed/);
+  assert.equal(response.json.output.mode,'counting');assert.equal(response.json.output.candidates,undefined);
+  const corrected=await f.save(session(),2);assert.equal(corrected.json.counting.visible,false);
+  assert.equal((await f.request('/api/output')).json.mode,'counting');
+});
+
+test('saved designs update the audience, private drafts survive restart without becoming visible', async t => {
+  const f=await fixture(t);await f.save(session(),0);await f.publish(1);
+  const before=(await f.request('/api/output')).json;
+  const layouts=Layouts.defaultLayouts();layouts.results.background='#112233';
+  const draft=await f.request('/api/layouts/draft',{method:'POST',authorized:true,data:{baseRevision:0,draftRevision:0,layouts}});
+  assert.equal(draft.status,200);assert.equal((await f.request('/api/output')).json.id,before.id);
+  let designs=(await f.request('/api/layouts',{authorized:true})).json;
+  assert.equal(designs.revision,0);assert.equal(designs.draft.layouts.results.background,'#112233');
+  assert.notEqual(designs.layouts.results.background,'#112233');
+  await f.restart();designs=(await f.request('/api/layouts',{authorized:true})).json;
+  assert.equal(designs.draft.layouts.results.background,'#112233');assert.equal((await f.request('/api/output')).json.mode,'blank');
+  await f.publish(1);
+  const applied=await f.request('/api/layouts',{method:'POST',authorized:true,data:{revision:0,draftRevision:designs.draftRevision,layouts}});
+  assert.equal(applied.status,200);assert.equal(applied.json.revision,1);assert.equal(applied.json.draft,null);
+  assert.equal(applied.json.output.layout.background,'#112233');assert.equal(applied.json.output.layoutRevision,1);
+  assert.equal((await f.request('/api/output')).json.candidates[0].votes,67);
+  const stale=await f.request('/api/layouts',{method:'POST',authorized:true,data:{revision:0,draftRevision:0,layouts:Layouts.defaultLayouts()}});
+  assert.equal(stale.status,409);assert.equal(stale.json.conflict,true);
+  assert.equal((await f.request('/api/layouts/draft',{method:'POST',authorized:true,data:{baseRevision:0,draftRevision:0,layouts}})).status,409);
+  assert.equal((await f.request('/api/layouts',{authorized:true})).json.draft,null);
+  await f.restart();assert.equal((await f.request('/api/layouts',{authorized:true})).json.layouts.results.background,'#112233');
+});
+
+test('layout validation, draft clearing, origin checks and the update fence protect design writes', async t => {
+  const f=await fixture(t),layouts=Layouts.defaultLayouts();
+  assert.equal((await f.request('/api/layouts')).status,401);
+  const bad=structuredClone(layouts);bad.results.elements[0].x=-1;
+  assert.equal((await f.request('/api/layouts',{method:'POST',authorized:true,data:{revision:0,draftRevision:0,layouts:bad}})).status,400);
+  assert.equal((await f.request('/api/layouts/draft',{method:'POST',data:{baseRevision:0,draftRevision:0,layouts}})).status,401);
+  assert.equal((await f.request('/api/layouts/draft',{method:'POST',authorized:true,data:{baseRevision:0,draftRevision:0,layouts}})).status,200);
+  assert.equal((await f.request('/api/layouts/draft',{method:'POST',authorized:true,data:{baseRevision:0,draftRevision:1,layouts:null}})).status,200);
+  assert.equal((await f.request('/api/layouts',{authorized:true})).json.draft,null);
+  f.app.freezeForUpdate();
+  for(const [route,data]of[
+    ['/api/layouts',{revision:0,layouts}],['/api/layouts/draft',{baseRevision:0,layouts}],
+    ['/api/election/counting',{revision:0,show:false}],['/api/output/scripture',{reference:'Psalm 23:1',text:'The LORD is my shepherd.'}],['/api/output/clear',{kind:'all'}]
+  ])assert.equal((await f.request(route,{method:'POST',authorized:true,data})).status,503,route);
+  assert.equal((await f.request('/api/output')).json.mode,'blank');
+});
+
+test('scripture uses its saved layout and switching screens stops live counts without affecting tallies', async t => {
+  const f=await fixture(t);await f.save(session(),0);
+  await f.request('/api/election/counting',{method:'POST',authorized:true,data:{revision:1,show:true}});
+  assert.equal((await f.request('/api/output/scripture',{method:'POST',authorized:true,data:{reference:'',text:'text'}})).status,400);
+  assert.equal((await f.request('/api/output')).json.mode,'results');
+  const shown=await f.request('/api/output/scripture',{method:'POST',authorized:true,data:{reference:'Psalm 23:1',text:'The LORD is my shepherd.'}});
+  assert.equal(shown.status,200);assert.equal(shown.json.counting.visible,false);assert.equal(shown.json.output.mode,'scripture');
+  assert.equal(shown.json.output.reference,'Psalm 23:1');assert.equal(shown.json.output.text,'The LORD is my shepherd.');
+  assert.equal(shown.json.output.candidates,undefined);assert.deepEqual(shown.json.output.layout,Layouts.defaultLayouts().scripture);
+  await f.save(session({wholePapers:2}),1);assert.equal((await f.request('/api/output')).json.id,shown.json.output.id);
+  await f.request('/api/output/clear',{method:'POST',authorized:true,data:{kind:'election'}});
+  assert.equal((await f.request('/api/output')).json.mode,'scripture','clearing another module must not hide scripture');
+  await f.request('/api/output/clear',{method:'POST',authorized:true,data:{kind:'scripture'}});
+  assert.equal((await f.request('/api/output')).json.mode,'blank');assert.equal(f.calls.length,0);
+});
+
+test('public event stream sends only display data and reuses the layout until its revision changes', async t => {
+  const f=await fixture(t);await f.save(session(),0);
+  const seen=[],waiting=[];let buffer='';
+  const stream=http.get(f.origin+'/api/output/events',res=>{
+    res.on('data',chunk=>{
+      buffer+=chunk.toString('utf8');let boundary;
+      while((boundary=buffer.indexOf('\n\n'))>=0){
+        const event=buffer.slice(0,boundary);buffer=buffer.slice(boundary+2);
+        const data=event.split('\n').find(line=>line.startsWith('data: '));
+        if(data){seen.push(JSON.parse(data.slice(6)));for(const done of waiting.splice(0))done();}
+      }
+    });
+  });
+  t.after(()=>stream.destroy());
+  async function until(predicate){
+    const deadline=Date.now()+2500;
+    while(!predicate()){
+      assert.ok(Date.now()<deadline,'event stream should provide the accepted change');
+      await new Promise(resolve=>{let timer;const done=()=>{clearTimeout(timer);resolve();};waiting.push(done);timer=setTimeout(done,50);});
+    }
+  }
+  await until(()=>seen.length===1);assert.equal(seen[0].mode,'blank');assert.equal(seen[0].candidates,undefined);
+  await f.request('/api/election/counting',{method:'POST',authorized:true,data:{revision:1,show:true}});
+  await until(()=>seen.length===2);assert.ok(seen[1].layout);assert.equal(seen[1].candidates[0].votes,67);
+  const changed=session();changed.candidates[0].votes=68;await f.save(changed,1);
+  await until(()=>seen.length===3);assert.equal(seen[2].layout,undefined);assert.equal(seen[2].candidates[0].votes,68);
+  assert.equal(seen[2].auditLog,undefined);assert.equal(JSON.stringify(seen).includes('Private scrutineer note'),false);
+  const layouts=Layouts.defaultLayouts();layouts.results.background='#445566';
+  await f.request('/api/layouts',{method:'POST',authorized:true,data:{revision:0,draftRevision:0,layouts}});
+  await until(()=>seen.length===4);assert.equal(seen[3].layout.background,'#445566');
+  await f.request('/api/election/counting',{method:'POST',authorized:true,data:{revision:2,show:false}});
+  await until(()=>seen.length===5);assert.equal(seen[4].mode,'counting');assert.equal(seen[4].candidates,undefined);
+  const same=await f.request('/api/output?since='+encodeURIComponent(seen[4].id));assert.equal(same.status,304);assert.equal(same.text,'');
+  stream.destroy();
+});
+
+test('two editor windows cannot overwrite, delete or publish over a newer private draft', async t => {
+  const f=await fixture(t),layouts=Layouts.defaultLayouts();
+  const a=(await f.request('/api/layouts',{authorized:true})).json;
+  const b=(await f.request('/api/layouts',{authorized:true})).json;
+  assert.equal(a.draftRevision,0);assert.equal(b.draftRevision,0);
+  layouts.results.background='#123456';
+  const posted=await f.request('/api/layouts/draft',{method:'POST',authorized:true,data:{baseRevision:b.revision,draftRevision:b.draftRevision,layouts}});
+  assert.equal(posted.status,200);assert.equal(posted.json.draftRevision,1);
+  for(const data of [{baseRevision:0,draftRevision:a.draftRevision,layouts:null},{baseRevision:0,draftRevision:a.draftRevision,layouts:Layouts.defaultLayouts()}]){
+    const stale=await f.request('/api/layouts/draft',{method:'POST',authorized:true,data});
+    assert.equal(stale.status,409);assert.equal(stale.json.draftConflict,true);
+  }
+  const staleSave=await f.request('/api/layouts',{method:'POST',authorized:true,data:{revision:0,draftRevision:a.draftRevision,layouts:Layouts.defaultLayouts()}});
+  assert.equal(staleSave.status,409);
+  let current=(await f.request('/api/layouts',{authorized:true})).json;
+  assert.equal(current.draft.layouts.results.background,'#123456');assert.equal(current.revision,0);
+  const cleared=await f.request('/api/layouts/draft',{method:'POST',authorized:true,data:{baseRevision:0,draftRevision:1,layouts:null}});
+  assert.equal(cleared.status,200);assert.equal(cleared.json.draftRevision,2);
+  await f.restart();current=(await f.request('/api/layouts',{authorized:true})).json;
+  assert.equal(current.draft,null);assert.equal(current.draftRevision,2,'deletion identity survives restart');
+  const staleRecreate=await f.request('/api/layouts/draft',{method:'POST',authorized:true,data:{baseRevision:0,draftRevision:1,layouts}});
+  assert.equal(staleRecreate.status,409);
+  const fresh=await f.request('/api/layouts',{method:'POST',authorized:true,data:{revision:0,draftRevision:2,layouts}});
+  assert.equal(fresh.status,200);assert.equal(fresh.json.revision,1);assert.equal(fresh.json.draftRevision,0);
 });

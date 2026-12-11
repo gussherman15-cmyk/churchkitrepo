@@ -3,6 +3,8 @@ const $=selector=>document.querySelector(selector), $$=selector=>[...document.qu
 let settings={},session=null,electionRevision=0,sessionLoaded=false,pendingSession=null,savingPromise=null,saveTimer=null,lastSaveError=null;
 let bootstrapData=null,mediaJobs=[],mediaInfo=null,ppMessages=[],currentView='overview',verseLoaded=false,ppHasBeenTested=false,outputState={mode:'blank'},voteUI=null,publicationBusy=false;
 let mediaToolsRequest=null,mediaToolsChecked=false;
+let countingState={visible:false,error:null},layoutEditor=null,layoutOpening=null,requestedLayoutMode=null;
+const loadedAssets=new Map();
 function escapeHTML(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function thresholdFor(members,percentage){const[m,e='0']=String(percentage).toLowerCase().split('e');const scale=(m.split('.')[1]||'').length-Number(e)+2;const n=BigInt(members)*BigInt(m.replace('.',''))*(scale<0?10n**BigInt(-scale):1n);const d=scale>0?10n**BigInt(scale):1n;return Number((n+d-1n)/d);}
 let toastTimer;
@@ -12,14 +14,14 @@ async function request(path,body,method){
  let value;try{value=await response.json();}catch{throw new Error('ChurchKit returned an unreadable response.');}
  if(!response.ok){const e=new Error(value.error||'The operation failed.');Object.assign(e,value);e.status=response.status;throw e;}return value;
 }
-window.ChurchKitBridge={request,getSettings:async()=>settings,notify:toast,printHTML:async html=>{
+window.ChurchKitBridge={request,getSettings:async()=>settings,notify:toast,showScripture,hideScripture,selectChromeExecutable:()=>window.churchkitDesktop?.selectChromeExecutable?.(),getAudienceState:()=>({mode:outputState.mode,reference:outputState.reference||''}),printHTML:async html=>{
  if(window.churchkitDesktop)return window.churchkitDesktop.printHTML(html);
  const frame=document.createElement('iframe');frame.style.display='none';document.body.append(frame);frame.srcdoc=html;await new Promise(resolve=>frame.onload=resolve);frame.contentWindow.print();setTimeout(()=>frame.remove(),60000);return true;
 }};
-function go(view){
- if(!['overview','scripture','election','media','presenter','settings'].includes(view))return;
+function go(view,layoutMode){
+ if(!['overview','scripture','election','media','presenter','layouts','settings'].includes(view))return;
  currentView=view;$$('.view').forEach(el=>el.classList.toggle('active',el.id==='view-'+view));$$('.nav-item[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===view));
- $('#view-name').textContent={overview:'Overview',scripture:'VerseCue',election:'VoteCue',media:'MediaCue',presenter:'PresenterLink',settings:'Settings & setup'}[view];
+ $('#view-name').textContent={overview:'Overview',scripture:'VerseCue',election:'VoteCue',media:'MediaCue',presenter:'PresenterLink',layouts:'Screen layouts',settings:'Settings & setup'}[view];
  if(view==='scripture'&&!verseLoaded){verseLoaded=true;$('#verse-frame').src='/modules/versecue.html';}
  $('main').scrollTop=0;
  history.replaceState(null,'','#'+view);
@@ -27,9 +29,40 @@ function go(view){
  if(view==='overview'||view==='election')requestAnimationFrame(scalePreviews);
  if(view==='media')checkTools().catch(()=>{});
  if(view==='settings')void window.ChurchKitUpdates?.open();
+ if(view==='layouts')void openLayoutEditor(layoutMode).catch(error=>toast(error.message,true));
 }
 $$('[data-view]').forEach(button=>button.addEventListener('click',()=>go(button.dataset.view)));
+$$('[data-edit-layout]').forEach(button=>button.addEventListener('click',()=>go('layouts',button.dataset.editLayout)));
 $('.brand').addEventListener('click',event=>{event.preventDefault();go('overview');});
+function loadAsset(url,style=false){
+ if(loadedAssets.has(url))return loadedAssets.get(url);
+ const element=document.createElement(style?'link':'script');
+ if(style){element.rel='stylesheet';element.href=url;}else element.src=url;
+ const promise=new Promise((resolve,reject)=>{element.onload=resolve;element.onerror=()=>{element.remove();loadedAssets.delete(url);reject(new Error('The screen editor could not load. Try opening Layouts again.'));};});
+ loadedAssets.set(url,promise);document.head.append(element);return promise;
+}
+async function openLayoutEditor(mode){
+ if(['results','counting','scripture'].includes(mode))requestedLayoutMode=mode;
+ if(layoutOpening)return layoutOpening;
+ const status=$('#layout-load-status');status.hidden=false;status.textContent='Loading screen editor…';status.classList.remove('error');
+ layoutOpening=(async()=>{
+  await Promise.all([loadAsset('/layout-editor.css',true),loadAsset('/screen-renderer.css',true),loadAsset('/screen-layouts.js')]);
+  await loadAsset('/screen-renderer.js');await loadAsset('/layout-editor.js');
+  if(!window.ChurchKitLayoutEditor)throw new Error('The screen editor is unavailable. Reopen ChurchKit.');
+  if(!layoutEditor)layoutEditor=window.ChurchKitLayoutEditor.create($('#layout-workspace'),{request,notify:toast,getSession:()=>session,onSaved:acceptControlResult});
+  const selected=requestedLayoutMode;requestedLayoutMode=null;
+  await layoutEditor.open(selected?{mode:selected}:{});
+  status.hidden=true;
+ })();
+ try{await layoutOpening;}catch(error){status.textContent=error.message;status.classList.add('error');throw error;}finally{layoutOpening=null;}
+ if(requestedLayoutMode)return openLayoutEditor(requestedLayoutMode);
+}
+async function persistLayoutDraft(){
+ if(layoutOpening)await layoutOpening;
+ if(!layoutEditor)return;
+ if(typeof layoutEditor.persistDraft==='function')await layoutEditor.persistDraft();
+ else if(layoutEditor.isDirty?.())throw new Error('Save or discard the screen design before closing ChurchKit.');
+}
 const previewFrames=$$('.output-preview iframe'),previewStates=new WeakMap();
 function syncPreviews(){
  const viewport=$('main').getBoundingClientRect();
@@ -50,7 +83,7 @@ $('main').addEventListener('scroll',syncPreviews,{passive:true});
 function scalePreviews(){$$('.output-preview').forEach(el=>el.querySelector('iframe').style.transform='scale('+el.clientWidth/1920+')');syncPreviews();}
 const previewObserver=new ResizeObserver(scalePreviews);$$('.output-preview').forEach(el=>previewObserver.observe(el));
 function setStatus(id,message,error=false){const el=$(id);el.textContent=message;el.classList.toggle('error',error);}
-async function busy(button,fn){button.disabled=true;try{return await fn();}catch(e){toast(e.message,true);throw e;}finally{button.disabled=false;if(['publish-results','publish-counting','clear-output'].includes(button.id))updatePublishControls();}}
+async function busy(button,fn){button.disabled=true;try{return await fn();}catch(e){toast(e.message,true);throw e;}finally{button.disabled=false;if(button.id==='toggle-counting')updateCountingControls();}}
 function run(button,fn){button.addEventListener('click',()=>busy(button,fn).catch(()=>{}));}
 function openOutput(){if(window.churchkitDesktop)return window.churchkitDesktop.openOutput();window.open('/output','churchkit-output','width=1280,height=720');}
 run($('#open-output-nav'),openOutput);run($('#open-output-top'),openOutput);
@@ -69,20 +102,37 @@ async function loadMessages(){ppMessages=await request('/api/pp/messages');if(!A
 run($('#pp-connect'),async()=>{await savePresenter();await checkPP();await loadMessages();});run($('#pp-refresh-messages'),async()=>{await savePresenter();await checkPP();await loadMessages();});
 $('#presenter-form').addEventListener('submit',event=>{event.preventDefault();busy(event.submitter,async()=>{await savePresenter();toast('ProPresenter configuration saved.');}).catch(()=>{});});
 $('#workspace-form').addEventListener('submit',event=>{event.preventDefault();busy(event.submitter,async()=>{settings=await request('/api/settings',{...settings,churchName:$('#church-name').value.trim()});updateWorkspace();toast('Workspace name saved.');}).catch(()=>{});});
-function updatePublishControls(){for(const id of ['publish-results','publish-counting'])$('#'+id).disabled=!sessionLoaded||!!lastSaveError||publicationBusy;$('#clear-output').disabled=publicationBusy;}
-function setSaveStatus(text,error=false){$('#save-status').textContent=text;$('#save-status').dataset.state=error?'error':'ok';$('#status-election').textContent=error?'Election changes not saved':text==='Saving…'?'Saving election…':'Election saved';updatePublishControls();}
+function updateCountingControls(){
+ const button=$('#toggle-counting'),visible=countingState.visible===true;
+ button.setAttribute('aria-checked',String(visible));button.setAttribute('aria-busy',String(publicationBusy));
+ button.disabled=publicationBusy||(!visible&&(!sessionLoaded||!!lastSaveError));
+ $('#counting-toggle-label').textContent=publicationBusy?'Updating screen…':visible?'Hide counting':'Show counting';
+ $('#counting-toggle-state').textContent=visible?'On':'Off';
+ $('#counting-help').textContent=visible?'Each saved count updates the audience screen.':'Counts are private. Turning this off shows your waiting screen.';
+ const error=countingState.error;
+ const message=error||(visible?'Live counts are on. +1 updates the screen.':outputState.mode==='counting'?'Waiting screen shown. Names and totals are hidden.':outputState.mode==='scripture'?'Scripture is on the audience screen.':outputState.mode==='blank'?'Audience screen is blank. Counting is off.':'Counting is off.');
+ setStatus('#counting-status',message,!!error);
+}
+function acceptCounting(value){if(!value)return;countingState={visible:value.visible===true,error:typeof value.error==='string'?value.error:null};displayOutputStatus();}
+function acceptOutput(value){
+ if(!value)return;
+ if(!value.layout&&outputState.layout&&value.mode===outputState.mode&&value.layoutRevision===outputState.layoutRevision)value={...value,layout:outputState.layout};
+ outputState=value;displayOutputStatus();
+}
+function acceptControlResult(value){if(!value)return;if(value.counting)acceptCounting(value.counting);if(value.output)acceptOutput(value.output);}
+function setSaveStatus(text,error=false){$('#save-status').textContent=text;$('#save-status').dataset.state=error?'error':'ok';$('#status-election').textContent=error?'Election changes not saved':text==='Saving…'?'Saving election…':'Election saved';updateCountingControls();}
 function updatePrivatePreview(){if(session)$('#election-card-state').textContent=session.sessionTitle||'Open elections';}
 function showSaveError(error){lastSaveError=error;setSaveStatus('Not saved',true);$('#election-error-text').textContent=(error.conflict?'This election changed in another ChurchKit window. Download your current copy before loading the saved session.':('Your changes are still visible here, but could not be saved. '+error.message));$('#election-error').hidden=false;}
-function hideSaveError(){lastSaveError=null;$('#election-error').hidden=true;updatePublishControls();}
+function hideSaveError(){lastSaveError=null;$('#election-error').hidden=true;updateCountingControls();}
 function confirmAction(title,message,label){return new Promise(resolve=>{const dialog=document.createElement('dialog');dialog.className='app-dialog';const h=document.createElement('h2');h.textContent=title;const p=document.createElement('p');p.textContent=message;const actions=document.createElement('div');actions.className='dialog-actions';const cancel=document.createElement('button');cancel.className='button';cancel.textContent='Cancel';const accept=document.createElement('button');accept.className='button primary';accept.textContent=label;actions.append(cancel,accept);dialog.append(h,p,actions);document.body.append(dialog);let done=false;const finish=value=>{if(done)return;done=true;dialog.close();dialog.remove();resolve(value);};cancel.onclick=()=>finish(false);accept.onclick=()=>finish(true);dialog.addEventListener('cancel',event=>{event.preventDefault();finish(false);});dialog.showModal();cancel.focus();});}
 function downloadSession(value){const blob=new Blob([JSON.stringify(value,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(value.sessionTitle||'ChurchKit-session').replace(/[^a-zA-Z0-9_-]/g,'-')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);}
-function queueSave(value){if(!sessionLoaded)return;session=value;pendingSession=structuredClone(value);setSaveStatus('Saving…');updatePrivatePreview();clearTimeout(saveTimer);saveTimer=setTimeout(()=>flushElection().catch(showSaveError),160);}
+function queueSave(value){if(!sessionLoaded)return;session=value;pendingSession=structuredClone(value);setSaveStatus('Saving…');updatePrivatePreview();clearTimeout(saveTimer);if(countingState.visible)void flushElection().catch(showSaveError);else saveTimer=setTimeout(()=>flushElection().catch(showSaveError),160);}
 async function flushElection(){
  clearTimeout(saveTimer);
  if(savingPromise){await savingPromise;if(pendingSession)return flushElection();if(lastSaveError)throw lastSaveError;return;}
  if(!pendingSession){if(lastSaveError)throw lastSaveError;return;}
  savingPromise=(async()=>{
-  while(pendingSession){const value=pendingSession;pendingSession=null;try{const result=await request('/api/election',{revision:electionRevision,session:value});electionRevision=result.revision;hideSaveError();}catch(e){if(!pendingSession)pendingSession=value;showSaveError(e);throw e;}}
+  while(pendingSession){const value=pendingSession;pendingSession=null;try{const result=await request('/api/election',{revision:electionRevision,session:value});electionRevision=result.revision;acceptControlResult(result);hideSaveError();}catch(e){if(!pendingSession)pendingSession=value;showSaveError(e);throw e;}}
   setSaveStatus('Saved');
  })();
  try{await savingPromise;}finally{savingPromise=null;}
@@ -99,22 +149,30 @@ async function commitElectionInputs(){if(voteUI?.commitPending)await voteUI.comm
 run($('#export-session'),async()=>{await commitElectionInputs();await flushElection();downloadSession(session);});
 run($('#backup-unsaved'),async()=>{if(!session)throw new Error('No election is loaded yet.');downloadSession(voteUI?.snapshot()||session);});
 run($('#retry-election-save'),async()=>{await commitElectionInputs();await flushElection();toast('Election saved.');});
-run($('#reload-election'),async()=>{if(!await confirmAction('Load the saved election?','This replaces the counts currently on this screen. Download your current copy first if you need to keep it.','Load saved election'))return;clearTimeout(saveTimer);if(savingPromise)await savingPromise.catch(()=>{});const saved=await request('/api/election');session=saved.session;electionRevision=saved.revision;pendingSession=null;lastSaveError=null;restoreVote();});
-function displayOutputStatus(){const mode=outputState.mode;const label=mode==='results'?'Results shown':mode==='counting'?'Counting':'Blank';for(const selector of ['#overview-output-state','#election-output-state']){const badge=$(selector);badge.replaceChildren(document.createElement('i'),document.createTextNode(label));badge.classList.toggle('connected',mode!=='blank');}syncPreviews();}
-async function publish(mode){
- if(publicationBusy)return;publicationBusy=true;updatePublishControls();
+run($('#reload-election'),async()=>{if(!await confirmAction('Load the saved election?','This replaces the counts currently on this screen. Download your current copy first if you need to keep it.','Load saved election'))return;clearTimeout(saveTimer);if(savingPromise)await savingPromise.catch(()=>{});const saved=await request('/api/election');session=saved.session;electionRevision=saved.revision;acceptControlResult(saved);pendingSession=null;lastSaveError=null;restoreVote();});
+function displayOutputStatus(){const mode=outputState.mode;const label=mode==='results'?(countingState.visible?'Live counts':'Results'):mode==='counting'?'Waiting screen':mode==='scripture'?'Scripture':'Blank';for(const selector of ['#overview-output-state','#election-output-state']){const badge=$(selector);badge.replaceChildren(document.createElement('i'),document.createTextNode(label));badge.classList.toggle('connected',mode!=='blank');}updateCountingControls();syncPreviews();$('#verse-frame').contentWindow?.postMessage({type:'churchkit:audience-state',mode,reference:outputState.reference||''},location.origin);}
+async function toggleCounting(){
+ if(publicationBusy)return;
+ const show=!countingState.visible;publicationBusy=true;updateCountingControls();
  try{
   let revision=electionRevision;
-  if(mode==='blank'){revision=(await request('/api/election')).revision;}
-  else{await commitElectionInputs();await flushElection();revision=electionRevision;}
-  const destination=$('#output-destination').value;const response=await request('/api/election/publish',{revision,mode,destination});outputState=response.output;displayOutputStatus();const time=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});const label=mode==='results'?'Results published':mode==='counting'?'Counting screen shown':'Screen cleared';setStatus('#publish-status',label+' at '+time+(destination==='propresenter'?' · ProPresenter acknowledged.':'.'));toast(label+'.');
- }catch(error){if(error.possiblyApplied)error.message+=' ProPresenter may already have applied this change. Check its output before trying again.';setStatus('#publish-status',error.message,true);throw error;}
- finally{publicationBusy=false;updatePublishControls();}
+  if(show){await commitElectionInputs();await flushElection();revision=electionRevision;}
+  const response=await request('/api/election/counting',{revision,show});acceptControlResult(response);
+  toast(show?'Counting is live. Saved votes update the screen.':'Counting hidden. Waiting screen shown.');
+ }catch(error){setStatus('#counting-status',error.message,true);countingState={...countingState,error:error.message};throw error;}
+ finally{publicationBusy=false;updateCountingControls();}
 }
-run($('#publish-results'),()=>publish('results'));run($('#publish-counting'),()=>publish('counting'));run($('#clear-output'),()=>publish('blank'));
-$('#output-destination').addEventListener('change',()=>{const pp=$('#output-destination').value==='propresenter';$('#clear-output').textContent=pp?'Clear ProPresenter':'Clear screen';$('#destination-help').textContent=pp?'Uses the configured VoteCue Message. Verify the audience screen is enabled in ProPresenter.':'Use the local output window or add its URL as a Web page fill in ProPresenter.';});
+run($('#toggle-counting'),toggleCounting);
+async function scriptureAction(route,body){
+ if(publicationBusy)throw new Error('Wait for the current screen change to finish.');
+ publicationBusy=true;updateCountingControls();
+ try{const response=await request(route,body);acceptControlResult(response);return response;}
+ finally{publicationBusy=false;updateCountingControls();}
+}
+async function showScripture(selection){const reference=String(selection?.reference??selection?.projectionLabel??selection?.label??'').trim(),text=String(selection?.projectionText??selection?.text??'').trim();if(!reference||!text)throw new Error('Choose a verse with a reference and text first.');return scriptureAction('/api/output/scripture',{reference,text,churchName:settings.churchName||''});}
+async function hideScripture(){return scriptureAction('/api/output/clear',{kind:'scripture'});}
 run($('#copy-output'),async()=>{await navigator.clipboard.writeText(bootstrapData.outputUrl);toast('Audience output address copied.');});
-run($('#export-slide'),async()=>{if(!window.churchkitDesktop)throw new Error('PNG slide export is available in the Windows desktop app.');if(outputState.mode==='blank')throw new Error('Publish a result or counting screen before exporting a slide.');const result=await window.churchkitDesktop.exportSlide();if(!result.cancelled)toast('Slide exported: '+result.file);});
+run($('#export-slide'),async()=>{if(!window.churchkitDesktop)throw new Error('PNG slide export is available in the Windows desktop app.');if(outputState.mode==='blank')throw new Error('Show a screen before exporting a slide.');const result=await window.churchkitDesktop.exportSlide();if(!result.cancelled)toast('Slide exported: '+result.file);});
 async function checkTools(force=false){
  if(mediaToolsRequest)return mediaToolsRequest;
  if(!mediaToolsChecked||force)$('#media-tools-summary').textContent='Checking download tools…';
@@ -144,19 +202,19 @@ function renderJobs(){
 window.addEventListener('message',event=>{
  if(event.origin!==location.origin)return;const d=event.data||{};
  if(event.source===$('#verse-frame').contentWindow){
-  if(d.type==='churchkit:navigate')go(d.view);
+  if(d.type==='churchkit:navigate')go(d.view,d.mode);
   if(d.type==='churchkit:verse-status'){$('#status-recording').textContent=d.recording?'Transcription recording':'Transcription idle';$('#verse-indicator').classList.toggle('recording',!!d.recording);$('#verse-card-state').textContent=d.recording?'Transcription in progress':d.indexReady?'Bible search ready':'Open your scripture workspace';}
   if(d.type==='churchkit:verse-output')toast('Sent '+d.reference+' to ProPresenter.');
  }
 });
 async function init(){
- try{performance.mark('churchkit:bootstrap-start');bootstrapData=await request('/api/bootstrap');performance.mark('churchkit:bootstrap-ready');settings=bootstrapData.settings;session=bootstrapData.election.session;electionRevision=bootstrapData.election.revision;outputState=bootstrapData.output;mediaJobs=bootstrapData.media;fillSettings();restoreVote();updatePrivatePreview();displayOutputStatus();renderJobs();window.ChurchKitUpdates?.setVersion(bootstrapData.version);
+ try{performance.mark('churchkit:bootstrap-start');bootstrapData=await request('/api/bootstrap');performance.mark('churchkit:bootstrap-ready');settings=bootstrapData.settings;session=bootstrapData.election.session;electionRevision=bootstrapData.election.revision;outputState=bootstrapData.output;countingState=bootstrapData.counting||{visible:false,error:null};mediaJobs=bootstrapData.media;fillSettings();restoreVote();updatePrivatePreview();displayOutputStatus();renderJobs();window.ChurchKitUpdates?.setVersion(bootstrapData.version);
  $('#output-address').textContent=bootstrapData.outputUrl;$('#data-path').textContent=bootstrapData.paths.dataDir;$('#media-path').textContent=bootstrapData.paths.mediaDir;$('#tools-path').textContent=bootstrapData.paths.toolsDir;
  $('#today').textContent=new Date().toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
  go(location.hash.slice(1)||'overview');
  if(settings.propresenter?.scriptureMessageId||settings.propresenter?.electionMessageId)checkPP().catch(()=>{});
  setInterval(()=>{if(ppHasBeenTested)checkPP().catch(()=>{});},15000);
- const events=new EventSource('/api/events');events.addEventListener('media',e=>{mediaJobs=JSON.parse(e.data);renderJobs();});events.addEventListener('output',e=>{outputState=JSON.parse(e.data);displayOutputStatus();});
+ const events=new EventSource('/api/events');events.addEventListener('media',e=>{mediaJobs=JSON.parse(e.data);renderJobs();});events.addEventListener('output',e=>acceptOutput(JSON.parse(e.data)));events.addEventListener('counting',e=>acceptCounting(JSON.parse(e.data)));
  events.addEventListener('settings',e=>{settings=JSON.parse(e.data);notifyVerseSettings();});
  events.onerror=()=>{$('#status-election').textContent='Local connection interrupted — checking…';};events.onopen=()=>{$('#status-election').textContent=lastSaveError?'Election changes not saved':'Election auto-save ready';};
  performance.mark('churchkit:ready');
@@ -164,7 +222,18 @@ async function init(){
  }catch(e){toast('ChurchKit could not load: '+e.message,true);setSaveStatus('Not connected',true);}
 }
 init();
-window.ChurchKitPrepareClose=async()=>{await commitElectionInputs();await flushElection();return true;};
+window.ChurchKitPrepareClose=async()=>{
+ await commitElectionInputs();await flushElection();await persistLayoutDraft();
+ const verseWindow=$('#verse-frame').contentWindow,verse=verseWindow?.VerseCue,state=verse?.state;
+ if(verse){
+  if(typeof verse.prepareToClose!=='function')throw new Error('Wait for VerseCue to finish loading before closing.');
+  await verse.prepareToClose();await state.finalChain;await verse.forceSave?.();
+  if(state.mediaTools?.exportError)throw new Error(state.mediaTools.exportError);
+  if(state.storageReady&&state.store?.put&&state.session){verseWindow.clearTimeout(state.saveTimer);await state.store.put('sessions',structuredClone(state.session));}
+  else if(state.session?.segments?.length)throw new Error('VerseCue could not save the transcript. Export a copy before closing.');
+ }
+ return true;
+};
 let updateFence=null;
 window.ChurchKitCancelUpdate=()=>{
  if(!updateFence)return;
@@ -176,13 +245,14 @@ window.ChurchKitPrepareUpdate=async()=>{
  if(!sessionLoaded)throw new Error('Wait for the election session to finish loading before updating.');
  if(publicationBusy)throw new Error('Wait for the current audience publication to finish before updating.');
  const verseWindow=$('#verse-frame').contentWindow,verse=verseWindow?.VerseCue,state=verse?.state;
+ if(verseWindow?.ChurchKitVerseBridge?.isAudienceBusy?.())throw new Error('Wait for the scripture screen change to finish before updating.');
  if(verseLoaded&&(!state?.indexReady||!state?.storageReady))throw new Error('Wait for VerseCue to finish loading before updating.');
  if(state?.recording||state?.stopping||state?.mediaTools?.recorder?.active)throw new Error('Stop recording in VerseCue before installing an update.');
  if(state?.nativeOperation||state?.rebuilding||state?.correctionPending||state?.mediaTools?.picking||state?.mediaTools?.exporting)throw new Error('Finish the current VerseCue operation before installing an update.');
  updateFence=[$('.sidebar'),$('.shell')].map(element=>({element,inert:element.inert}));
  for(const {element}of updateFence)element.inert=true;
  try{
-  await commitElectionInputs();await flushElection();
+  await commitElectionInputs();await flushElection();await persistLayoutDraft();
   if(verse){
    if(typeof verse.prepareToClose!=='function'||!state?.storageReady||!state.store?.put||!state.session)throw new Error('VerseCue could not confirm that your transcript can be saved.');
    await verse.prepareToClose();await state.finalChain;

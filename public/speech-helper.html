@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>ChurchKit · Chrome speech</title>
+  <link rel="stylesheet" href="/speech-helper.css">
+  <script defer src="/speech-helper.js"></script>
+</head>
+<body>
+  <main>
+    <header><span class="brand">CHURCHKIT</span><span id="connection" class="connection">Connecting…</span></header>
+    <section class="intro"><p class="eyebrow">VERSE CUE · AUDIO CONNECTION</p><h1>Chrome speech</h1><p>Listen in ChurchKit using Google Chrome’s speech recognition.</p></section>
+    <section class="status-card" aria-live="polite" aria-atomic="true"><span id="recording-dot" class="recording-dot" aria-hidden="true"></span><div><h2 id="status-title">Connecting to ChurchKit</h2><p id="status-detail">This window opens when you choose Chrome speech in ChurchKit.</p></div></section>
+    <section class="controls">
+      <label for="microphone">Microphone</label>
+      <select id="microphone" aria-describedby="microphone-help"><option value="">System default microphone</option></select>
+      <p id="microphone-help" class="hint">Chrome shows microphone names after you allow access. Choose an input before starting.</p>
+      <div class="buttons"><button id="start-microphone" type="button" disabled>Start microphone</button><button id="stop-microphone" class="secondary" type="button" disabled>Stop listening</button></div>
+    </section>
+    <section class="preview"><h2>Latest words</h2><p id="transcript" aria-live="off">Your transcript will appear here and in ChurchKit.</p></section>
+    <footer><p>On first use, click <strong>Start microphone</strong> and allow Chrome to use your microphone. Chrome’s online speech service may send audio to Google and needs an internet connection.</p><p>Once listening, you can minimize this window. Keep it open while ChurchKit is recording. Stop in either window to release the microphone.</p><p id="recovery" class="recovery" hidden>Return to ChurchKit, open Chrome speech again, and start a new recording. If this window stays open, you can close it.</p></footer>
+  </main>
+</body>
+</html>

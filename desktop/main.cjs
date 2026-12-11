@@ -3,9 +3,11 @@ const {app,BrowserWindow,ipcMain,dialog,shell,session,Menu}=require('electron');
 const path=require('node:path');
 const fs=require('node:fs');
 const {createChurchKitServer}=require('../server/index.cjs');
+const {createChromeSpeechLauncher}=require('./chrome-speech.cjs');
+const Layouts=require('../public/screen-layouts.js');
 const {createDesktopUpdates,registerUpdateIPC}=require('./updates.cjs');
 const updateContext=globalThis.__CHURCHKIT_UPDATER||null;
-let local,main,output,updates,quitting=false;
+let local,main,output,updates,chromeSpeechLauncher,quitting=false;
 if(!updateContext?.ownsSingleInstanceLock&&!app.requestSingleInstanceLock())app.quit();
 app.on('second-instance',()=>{if(main){if(main.isMinimized())main.restore();main.focus();}});
 function options(extra={}){return {backgroundColor:'#101410',icon:app.isPackaged?path.join(process.resourcesPath,'icon.ico'):path.join(__dirname,'..','build','icon.ico'),autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,backgroundThrottling:false},...extra};}
@@ -26,7 +28,7 @@ function showOutput(){if(output&&!output.isDestroyed()){output.focus();return;}
  output=new BrowserWindow(options({width:1280,height:720,title:'ChurchKit · Audience output'}));guard(output);output.loadURL(local.origin+'/output');output.on('closed',()=>output=null);
  output.webContents.on('before-input-event',(e,input)=>{if(input.key==='F11'&&input.type==='keyDown'){output.setFullScreen(!output.isFullScreen());e.preventDefault();}if(input.key==='Escape')output.setFullScreen(false);});
 }
-function createLocalServer(){return createChurchKitServer({dataDir:path.join(app.getPath('appData'),'ChurchKit'),mediaDir:path.join(app.getPath('videos'),'ChurchKit'),toolsDir:app.isPackaged?path.join(process.resourcesPath,'tools'):path.join(__dirname,'..','tools')});}
+function createLocalServer(){return createChurchKitServer({dataDir:path.join(app.getPath('appData'),'ChurchKit'),mediaDir:path.join(app.getPath('videos'),'ChurchKit'),toolsDir:app.isPackaged?path.join(process.resourcesPath,'tools'):path.join(__dirname,'..','tools'),chromeSpeechLauncher});}
 async function restartForUpdate(){
  quitting=true;
  try{
@@ -49,6 +51,7 @@ async function restartForUpdate(){
 app.whenReady().then(async()=>{
  try{
   app.setAppUserModelId('app.churchkit.desktop');
+  chromeSpeechLauncher=createChromeSpeechLauncher({dataDir:path.join(app.getPath('appData'),'ChurchKit'),trustedOrigin:'http://127.0.0.1:47821'});
   local=createLocalServer();
   await local.listen(47821);
   session.defaultSession.setPermissionRequestHandler((wc,permission,callback,details)=>{
@@ -59,10 +62,17 @@ app.whenReady().then(async()=>{
   ipcMain.handle('churchkit:output',event=>{validateSender(event);showOutput();return true;});
   ipcMain.handle('churchkit:folder',async(event,kind)=>{validateSender(event);const dirs={media:local.mediaDir,data:local.dataDir,tools:local.toolsDir};if(!dirs[kind])throw new Error('Unknown folder.');const error=await shell.openPath(dirs[kind]);if(error)throw new Error(error);return true;});
   ipcMain.handle('churchkit:media',(event,id)=>{validateSender(event);shell.showItemInFolder(local.media.resolveFile(String(id)));return true;});
+  ipcMain.handle('churchkit:chrome-speech-select',async event=>{
+   validateSender(event);
+   if(local.speech.recording)throw new Error('Stop Chrome recording before selecting another Chrome installation.');
+   const picked=await dialog.showOpenDialog(main,{title:'Select Google Chrome',properties:['openFile'],filters:[{name:'Google Chrome executable',extensions:['exe']}]});
+   if(picked.canceled||!picked.filePaths[0])return {cancelled:true};
+   return chromeSpeechLauncher.selectExecutable(picked.filePaths[0]);
+  });
   ipcMain.handle('churchkit:export-slide',async event=>{
-   validateSender(event);const snapshot=await (await fetch(local.origin+'/api/output')).json();if(snapshot.mode==='blank')throw new Error('Publish a result or counting screen before exporting.');
-   const pages=Math.max(1,Math.ceil((snapshot.candidates?.length||0)/12));let files=[];
-   if(pages===1){const picked=await dialog.showSaveDialog(main,{title:'Export published election slide',defaultPath:'ChurchKit-results.png',filters:[{name:'PNG slide',extensions:['png']}]});if(picked.canceled)return {cancelled:true};files=[picked.filePath];}
+   validateSender(event);const snapshot=await (await fetch(local.origin+'/api/output')).json();if(snapshot.mode==='blank')throw new Error('Show counting, the waiting screen or scripture before exporting.');
+   const pages=Layouts.pageCount(snapshot,snapshot.layout);let files=[];
+   if(pages===1){const picked=await dialog.showSaveDialog(main,{title:'Export audience slide',defaultPath:'ChurchKit-'+(snapshot.mode==='scripture'?'scripture':'results')+'.png',filters:[{name:'PNG slide',extensions:['png']}]});if(picked.canceled)return {cancelled:true};files=[picked.filePath];}
    else{const picked=await dialog.showOpenDialog(main,{title:'Choose a folder for '+pages+' result slides',properties:['openDirectory','createDirectory']});if(picked.canceled)return {cancelled:true};const dir=path.join(picked.filePaths[0],'ChurchKit-results-'+Date.now());fs.mkdirSync(dir);files=Array.from({length:pages},(_,i)=>path.join(dir,'Results-'+String(i+1).padStart(2,'0')+'.png'));}
    const capture=new BrowserWindow(options({show:false,width:1920,height:1080,useContentSize:true}));
    try{await capture.loadURL(local.origin+'/output?export=1');await capture.webContents.executeJavaScript('Promise.race([window.ChurchKitOutputReady,new Promise((_,reject)=>setTimeout(()=>reject(new Error("Output did not load in time.")),10000))])');for(let i=0;i<pages;i++){await capture.webContents.executeJavaScript('window.ChurchKitRenderExport('+JSON.stringify(snapshot)+','+i+')');const image=await capture.webContents.capturePage();fs.writeFileSync(files[i],image.resize({width:1920,height:1080,quality:'best'}).toPNG());}return {file:pages===1?files[0]:path.dirname(files[0]),files};}finally{capture.destroy();}
@@ -104,7 +114,7 @@ app.on('before-quit',event=>{
  (async()=>{
   if(main&&!main.isDestroyed()){
    try{await main.webContents.executeJavaScript('window.ChurchKitPrepareClose ? window.ChurchKitPrepareClose() : Promise.resolve(true)');}
-   catch(error){const answer=await dialog.showMessageBox(main,{type:'warning',title:'Election changes are not saved',message:'ChurchKit could not save the latest election changes.',detail:error.message,buttons:['Stay open','Quit without saving'],defaultId:0,cancelId:0});if(answer.response===0){quitting=false;return;}}
+   catch(error){const answer=await dialog.showMessageBox(main,{type:'warning',title:'Changes are not saved',message:'ChurchKit could not save the latest changes.',detail:error.message,buttons:['Stay open','Quit without saving'],defaultId:0,cancelId:0});if(answer.response===0){quitting=false;return;}}
   }
   await local.close();app.quit();
  })().catch(error=>{quitting=false;dialog.showErrorBox('ChurchKit could not close',error.message);});

@@ -46,10 +46,10 @@ function validateSession(input) {
   return s;
 }
 function validateForPublication(s) {
-  if(!s.sessionTitle.trim()) throw new Error('Apply a session title before publishing.');
-  if(s.membersPresent<1) throw new Error('Enter the number of members present before publishing.');
+  if(!s.sessionTitle.trim()) throw new Error('Enter a session title before showing counting.');
+  if(s.membersPresent<1) throw new Error('Enter the number of members present before showing counting.');
   if(s.sessionType==='election') {
-    if(!s.candidates.length) throw new Error('Add at least one candidate before publishing.');
+    if(!s.candidates.length) throw new Error('Add at least one candidate before showing counting.');
     for(const c of s.candidates) if(c.votes+s.wholePapers>s.membersPresent) throw new Error(c.name+': votes plus whole no-vote papers exceed the members present. Check the tally.');
   } else if(Object.values(s.motionVotes).reduce((a,b)=>a+b,0)>s.membersPresent) throw new Error('Motion votes exceed the members present. Check the tally.');
 }
