@@ -1,7 +1,7 @@
 {
   "name": "churchkit",
   "version": "0.6.1",
-  "description": "ChurchKit Windows desktop: VerseCue, VoteCue, MediaCue and ProPresenter",
+  "description": "ChurchKit Windows desktop: VerseCue, VoteCue, MediaCue, ProPresenter and custom screen layouts",
   "private": true,
   "main": "desktop/main.cjs",
   "author": "ChurchKit",
