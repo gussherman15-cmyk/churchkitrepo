@@ -45,7 +45,7 @@
     {
       "name": "ffmpeg-9.1-essentials_build.zip",
       "version": "9.1",
-      "url": "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip",
+      "url": "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip",
       "sha256": "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
       "license": "GPL-3.0-or-later, Gyan essentials static build",
       "source": "https://github.com/FFmpeg/FFmpeg/commit/74e4393595",

@@ -133,7 +133,8 @@ def package_assets(arguments: argparse.Namespace) -> dict:
     if output_dir.is_relative_to(app_dir) or output_dir.is_relative_to(bridge_dir):
         raise RuntimeError("The release output directory cannot be inside an input folder.")
     notes_file = Path(arguments.notes or PROJECT / "release-notes" / f"{version}.md").resolve()
-    notes = notes_file.read_text(encoding="utf-8")
+    # Match Node's signed UTF-8 text exactly, including CRLF Windows checkouts.
+    notes = notes_file.read_bytes().decode("utf-8")
     if not notes.strip() or len(notes) > 16000:
         raise RuntimeError("Provide release notes between 1 and 16000 characters.")
     checked = command_json(["node", "scripts/check-updater-package.cjs", "--app-dir", str(app_dir), "--json"])
