@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {ChromeSpeechHelper, browserVersion, createSSEParser} = require('../public/speech-helper.js');
+const {ChromeSpeechHelper, browserVersion, validateCommand, createSSEParser} = require('../public/speech-helper.js');
 
 function fixture(options = {}) {
   const posted = [], recognizers = [], tracks = [], calls = {getUserMedia: 0, close: 0};
@@ -27,7 +27,7 @@ function fixture(options = {}) {
   };
   const helper = new ChromeSpeechHelper({window, navigator, Recognition, fetch, token: 'a'.repeat(64), stopWait: 20, eventTimeout: 100});
   helper.connected = true; helper.permission = options.permission || 'granted';
-  const start = async (id = 'session-1') => { await helper.handleCommand({type: 'start', sessionId: id, language: 'en-US', localOnly: false}); await helper.current?.capturePromise; await helper.delivery; return helper.current; };
+  const start = async (id = 'session-1', language = 'en-US') => { await helper.handleCommand({type: 'start', sessionId: id, language, localOnly: false}); await helper.current?.capturePromise; await helper.delivery; return helper.current; };
   const events = type => posted.filter(p => p.url.endsWith('/event') && (!type || p.data.type === type)).map(p => p.data);
   return {helper, navigator, recognizers, tracks, posted, calls, start, events, makeStream};
 }
@@ -51,6 +51,35 @@ test('permission prompt waits for explicit helper Start and duplicate start is i
   assert.equal(f.calls.getUserMedia, 1); assert.equal(f.recognizers[0].track, f.tracks[0]);
   await f.start(); assert.equal(f.calls.getUserMedia, 1); assert.equal(f.recognizers.length, 1);
   await f.helper.finish(f.helper.current); assert.equal(f.tracks[0].readyState, 'ended');
+});
+
+test('the helper sends selected and custom locales to Chrome without substituting English', async () => {
+  const f = fixture(), views = [];
+  f.helper.view = (...args) => views.push(args);
+  for (const [language, expected, label] of [['FR-fr', 'fr-FR', 'French'], ['ar-EG', 'ar-EG', 'Arabic'], ['cmn-Hant-TW', 'cmn-Hant-TW', 'Chinese'], ['fr-CA', 'fr-CA', 'French']]) {
+    const session = await f.start('session-' + language, language), recognition = f.recognizers.at(-1);
+    assert.equal(recognition.lang, expected); assert.equal(recognition.processLocally, false);
+    assert.ok(views.some(([title]) => title.startsWith('Listening in ') && title.includes(label)));
+    await f.helper.finish(session);
+  }
+  assert.ok(f.tracks.every(track => track.readyState === 'ended'));
+});
+
+test('invalid locale commands never acquire a microphone and unavailable locales fail visibly', async () => {
+  const f = fixture();
+  for (const language of ['auto', 'en_US', 'fr-FR\n', '<script>', 'und']) {
+    assert.throws(() => validateCommand({type: 'start', sessionId: 'invalid', language, localOnly: false}), /valid language locale/);
+    await assert.rejects(f.start('invalid', language), /valid language locale/);
+  }
+  assert.equal(f.calls.getUserMedia, 0);
+  const session = await f.start('arabic', 'ar-EG');
+  f.recognizers[0].onerror({error: 'language-not-supported'});
+  assert.equal(f.tracks[0].readyState, 'ended');
+  await f.helper.delivery; await new Promise(resolve => setImmediate(resolve)); await session.finishPromise;
+  const error = f.events('error')[0];
+  assert.equal(error.code, 'language-not-supported'); assert.equal(error.fatal, true);
+  assert.match(error.message, /Arabic.*ar-EG/); assert.match(error.message, /another language or dialect/);
+  assert.equal(f.recognizers.length, 1);
 });
 
 test('final slots are delivered once and orderly stop preserves a real last final', async () => {

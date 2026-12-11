@@ -9,6 +9,7 @@
   const FONT_FAMILIES = Object.freeze(['Segoe UI', 'Arial', 'Verdana', 'Georgia', 'Trebuchet MS', 'Times New Roman', 'Calibri', 'Aptos', 'Tahoma', 'Cambria', 'Consolas', 'Bahnschrift', 'Impact']);
   const BINDINGS = Object.freeze(['sessionTitle', 'churchName', 'category', 'threshold', 'footer', 'reference', 'verse', 'countingMessage']);
   const MODES = Object.freeze(['results', 'counting', 'scripture']);
+  const MAX_CANDIDATES_PER_PAGE = 14;
   const MAX_IMAGE_BYTES = 3 * 1024 * 1024, MAX_LIBRARY_BYTES = 12 * 1024 * 1024;
   const clone = value => JSON.parse(JSON.stringify(value));
   const fail = message => { throw new Error(message); };
@@ -85,7 +86,7 @@
         mutedColor: color(input.mutedColor, '#b5bdc7', label + ' secondary colour'), barColor: color(input.barColor, '#738b6b', label + ' bar colour'),
         reachedColor: color(input.reachedColor, '#b8d3a6', label + ' threshold colour'), trackColor: color(input.trackColor, '#2a3034', label + ' track colour'),
         columns: choice(input.columns, 2, [1, 2], label + ' columns'),
-        pageSize: number(input.pageSize, 12, 1, 12, label + ' candidates per page'),
+        pageSize: number(input.pageSize, MAX_CANDIDATES_PER_PAGE, 1, MAX_CANDIDATES_PER_PAGE, label + ' candidates per page'),
         showPercent: bool(input.showPercent, true, label + ' percentages'), showRoles: bool(input.showRoles, true, label + ' roles')});
       if (!Number.isInteger(value.pageSize)) fail(label + ' candidates per page must be a whole number.');
     }
@@ -113,7 +114,7 @@
       label('church', 96, 104, 1510, 44, '', 'churchName', 24, '#b5bdc7'), logo(),
       label('title', 96, 168, 1728, 108, 'Election results', 'sessionTitle', 62, '#f0f2f4', '600'),
       label('category', 96, 292, 1728, 40, 'ELECTION RESULTS', 'category', 22, '#b8d3a6', '600'),
-      {id: 'bars', type: 'bars', x: 96, y: 356, width: 1728, height: 548, fontSize: 30, columns: 2, pageSize: 12, showPercent: true, showRoles: true},
+      {id: 'bars', type: 'bars', x: 96, y: 356, width: 1728, height: 548, fontSize: 30, columns: 2, pageSize: MAX_CANDIDATES_PER_PAGE, showPercent: true, showRoles: true},
       label('threshold', 96, 936, 1728, 42, '', 'threshold', 25, '#d2d8df'),
       label('footer', 96, 1004, 1728, 32, '', 'footer', 20, '#9da7b2')
     ]},
@@ -134,8 +135,8 @@
   });
   function defaultLayouts() { return clone(DEFAULTS); }
   function pageSizeForLayout(layout) {
-    const sizes = (layout?.elements || []).filter(element => element.type === 'bars' && !element.hidden && element.opacity !== 0).map(element => element.pageSize || 12);
-    return sizes.length ? Math.max(1, Math.min(12, ...sizes)) : 0;
+    const sizes = (layout?.elements || []).filter(element => element.type === 'bars' && !element.hidden && element.opacity !== 0).map(element => element.pageSize || MAX_CANDIDATES_PER_PAGE);
+    return sizes.length ? Math.max(1, Math.min(MAX_CANDIDATES_PER_PAGE, ...sizes)) : 0;
   }
   function pageCount(snapshot, layout) {
     if (snapshot?.mode !== 'results') return 1;
@@ -156,5 +157,5 @@
         {id: 5, name: 'Sarah Thomas', role: 'Council member', votes: 53}, {id: 6, name: 'Michael Clarke', role: 'Council member', votes: 41}
       ]};
   }
-  return Object.freeze({WIDTH, HEIGHT, FONT_FAMILIES, BINDINGS, MODES, MAX_IMAGE_BYTES, MAX_LIBRARY_BYTES, defaultLayouts, validateLayouts, pageSizeForLayout, pageCount, sampleSnapshot});
+  return Object.freeze({WIDTH, HEIGHT, FONT_FAMILIES, BINDINGS, MODES, MAX_CANDIDATES_PER_PAGE, MAX_IMAGE_BYTES, MAX_LIBRARY_BYTES, defaultLayouts, validateLayouts, pageSizeForLayout, pageCount, sampleSnapshot});
 });

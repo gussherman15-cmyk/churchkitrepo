@@ -47,3 +47,9 @@ Stopping waits for Chrome's final phrase. If Chrome fails to finalise before its
 The helper profile and saved Chrome path live inside `%APPDATA%\ChurchKit`, in `ChromeSpeech` and `chrome-speech-launcher.json`. Transcript history remains in VerseCue's existing local data. Helper authentication is a per-launch random capability; it is not placed in public audience output or update settings. The normal personal Chrome profile is not used.
 
 Automated tests cover the launcher, permission/start lifecycle, ordered transcript transport, replay and duplicate handling, disconnection, final-phrase delivery and shutdown. Development browser tests use simulated recognition events for repeatability. The development environment does not have a real Windows microphone and branded Google Chrome cloud session, so successful live recognition must be checked on your PC before use in a service.
+
+## Additional speech languages in 0.6.0
+
+In VerseCue Settings, choose a language/dialect from the Chrome speech list, or choose **Add another language…** and enter a valid BCP 47 locale such as `fr-CA`. The list contains 103 published Google-demo/documented choices; support for a requested locale depends on Chrome's service. Unsupported-language errors name the selected locale and stop the microphone.
+
+Speech works without an installed Bible in that language. Install your own matching translation separately in **Library → Bibles** if you want scripture matching. English KJV remains included; Romanian text is now user-installed. The **Auto · EN / RO** option still switches only English/Romanian, and local Parakeet models retain their own supported language sets.

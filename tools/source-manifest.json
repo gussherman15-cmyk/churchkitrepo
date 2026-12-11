@@ -1,0 +1,387 @@
+{
+  "schemaVersion": 1,
+  "checkedDate": "2026-12-11",
+  "policy": "Exact source asset inventory is required before bundled GPL binaries are published. URLs, binary checksum verification, or a complete=true flag alone do not satisfy the gate. Source semantics still require review.",
+  "components": [
+    {
+      "id": "ffmpeg-gyan-essentials",
+      "version": "9.1",
+      "binaryFiles": [
+        {
+          "name": "ffmpeg.exe",
+          "sha256": "ed8f66cb877087a96f5bbb40a2944f0e764f2ad8870d5cb647360d912e62bc07"
+        },
+        {
+          "name": "ffprobe.exe",
+          "sha256": "df0199f606faa88e9ad192732a7c3987acfb647663534c297772e17730611a08"
+        }
+      ],
+      "license": "GPL-3.0-or-later",
+      "sourceBundle": null,
+      "requiredMaterials": [
+        {
+          "id": "ffmpeg",
+          "revision": "74e4393595",
+          "description": "Exact main FFmpeg source, retained notices and build/control materials."
+        },
+        {
+          "id": "amf-headers",
+          "revision": "1.5.3-1",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "aom",
+          "revision": "v3.15.3-196-ge0425ecc02",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "avisynth+",
+          "revision": "v3.7.6-82-gb5ec8855",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "cairo",
+          "revision": "1.18.6-9-g07adef44b",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "curl",
+          "revision": "curl-8_23_0-379-g9637d6b844",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "ffnvcodec",
+          "revision": "n13.1.15.0-4-gf205307",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "freetype",
+          "revision": "VER-2-15-0-30-gdbb00e52",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "fribidi",
+          "revision": "v1.0.18",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "game-music-emu",
+          "revision": "0.6.3-250-g8238afd",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "gsm",
+          "revision": "1.0.24-1",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "harfbuzz",
+          "revision": "15.1.0-143-g7621b1cf",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "lame",
+          "revision": "4.0-1",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "libass",
+          "revision": "0.17.5-25-g21b5a54",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "libssh",
+          "revision": "0.12.2-1",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "libvo-amrwbenc",
+          "revision": "v0.1.3-7-g884dd24",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "libvpl",
+          "revision": "v2.17.0-2-g412c5cf",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "libwebp",
+          "revision": "v1.6.0-398-g7c382bd",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "openal-soft",
+          "revision": "255a0e2785",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "opencore-amr",
+          "revision": "0.1.6-1",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "openjpeg2",
+          "revision": "2.5.4-2",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "openmpt",
+          "revision": "libopenmpt-0.2.6774-beta20-11233-g8ec17a9c",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "opus",
+          "revision": "v1.6.1-101-g0145a624",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "rubberband",
+          "revision": "v4.0.0-2-ge4296ac",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "SDL",
+          "revision": "release-3.4.0-1837-gfda4ece27",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "speex",
+          "revision": "Speex-1.2.1-58-g09b569d",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "srt",
+          "revision": "v1.5.7-25-g80e0bc4",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "theora",
+          "revision": "v1.2.0alpha1-224-g28fd5ec",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "vaapi",
+          "revision": "2.11.0.pre1-281-gf052e984",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "vapoursynth",
+          "revision": "R82-2-gdfe97e09",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "vidstab",
+          "revision": "v1.1.0-291-ge2445c4",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "vmaf",
+          "revision": "v3.2.1-71-ga6ed0f1",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "vorbis",
+          "revision": "v1.3.7-37-g1b75110b",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "vpx",
+          "revision": "v1.17.0-100-ge019cffb8",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "x264",
+          "revision": "0.165.3223",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "x265",
+          "revision": "4.3-107-g0aa41217",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "xvidcore",
+          "revision": "1.3.7-5",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "zeromq",
+          "revision": "4.3.5-5",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "zimg",
+          "revision": "release-3.0.6-253-g67e0603",
+          "description": "Matching dependency source, notices and build inputs identified in the upstream README."
+        },
+        {
+          "id": "bzip2",
+          "revision": null,
+          "description": "Enabled in the binary; exact dependency version and corresponding source/build inputs still need verification."
+        },
+        {
+          "id": "gmp",
+          "revision": null,
+          "description": "Enabled in the binary; exact dependency version and corresponding source/build inputs still need verification."
+        },
+        {
+          "id": "gnutls",
+          "revision": null,
+          "description": "Enabled in the binary; exact dependency version and corresponding source/build inputs still need verification."
+        },
+        {
+          "id": "libiconv",
+          "revision": null,
+          "description": "Enabled in the binary; exact dependency version and corresponding source/build inputs still need verification."
+        },
+        {
+          "id": "fontconfig",
+          "revision": null,
+          "description": "Enabled in the binary; exact dependency version and corresponding source/build inputs still need verification."
+        },
+        {
+          "id": "libxml2",
+          "revision": null,
+          "description": "Enabled in the binary; exact dependency version and corresponding source/build inputs still need verification."
+        },
+        {
+          "id": "xz-lzma",
+          "revision": null,
+          "description": "Enabled in the binary; exact dependency version and corresponding source/build inputs still need verification."
+        },
+        {
+          "id": "zlib",
+          "revision": null,
+          "description": "Enabled in the binary; exact dependency version and corresponding source/build inputs still need verification."
+        }
+      ],
+      "evidence": {
+        "mainSource": "https://github.com/FFmpeg/FFmpeg/commit/74e4393595",
+        "binaryProviderRelease": "https://github.com/GyanD/codexffmpeg/releases/tag/9.1",
+        "upstreamBuildReadme": "tools/licenses/ffmpeg-README.txt",
+        "embeddedConfigure": "tools/source-evidence/ffmpeg-build-info.json",
+        "upstreamSourceRequests": [
+          "https://github.com/GyanD/codexffmpeg/issues/263",
+          "https://github.com/GyanD/codexffmpeg/issues/260#issuecomment-7057531903"
+        ],
+        "status": "Main source revision and many dependency versions identified; no complete matching source/build bundle obtained."
+      }
+    },
+    {
+      "id": "yt-dlp-windows",
+      "version": "2026.12.06",
+      "binaryFiles": [
+        {
+          "name": "yt-dlp.exe",
+          "sha256": "ac8abef21e2c2a6a341cff7969b05497aad40390b22beb5ab1bd1cdcf8792df5"
+        }
+      ],
+      "license": "GPL-3.0-or-later",
+      "sourceBundle": null,
+      "requiredMaterials": [
+        {
+          "id": "yt-dlp",
+          "revision": "2026.12.06",
+          "description": "Exact core source plus upstream Windows build workflow and PyInstaller configuration."
+        },
+        {
+          "id": "brotli",
+          "revision": "1.2.1",
+          "description": "Exact frozen dependency source plus required licence and build materials; verify presence against the Windows x64 bundle."
+        },
+        {
+          "id": "certifi",
+          "revision": "2026.11.20",
+          "description": "Exact frozen dependency source plus required licence and build materials; verify presence against the Windows x64 bundle."
+        },
+        {
+          "id": "cffi",
+          "revision": "2.1.1",
+          "description": "Exact frozen dependency source plus required licence and build materials; verify presence against the Windows x64 bundle."
+        },
+        {
+          "id": "charset-normalizer",
+          "revision": "3.5.3",
+          "description": "Exact frozen dependency source plus required licence and build materials; verify presence against the Windows x64 bundle."
+        },
+        {
+          "id": "curl-cffi",
+          "revision": "0.17.0",
+          "description": "Exact frozen dependency source plus required licence and build materials; verify presence against the Windows x64 bundle."
+        },
+        {
+          "id": "idna",
+          "revision": "3.20",
+          "description": "Exact frozen dependency source plus required licence and build materials; verify presence against the Windows x64 bundle."
+        },
+        {
+          "id": "mutagen",
+          "revision": "1.48.1",
+          "description": "Exact frozen dependency source plus required licence and build materials; verify presence against the Windows x64 bundle."
+        },
+        {
+          "id": "pycparser",
+          "revision": "3.12",
+          "description": "Exact frozen dependency source plus required licence and build materials; verify presence against the Windows x64 bundle."
+        },
+        {
+          "id": "pycryptodomex",
+          "revision": "3.24.2",
+          "description": "Exact frozen dependency source plus required licence and build materials; verify presence against the Windows x64 bundle."
+        },
+        {
+          "id": "requests",
+          "revision": "2.34.2",
+          "description": "Exact frozen dependency source plus required licence and build materials; verify presence against the Windows x64 bundle."
+        },
+        {
+          "id": "urllib3",
+          "revision": "2.8.0",
+          "description": "Exact frozen dependency source plus required licence and build materials; verify presence against the Windows x64 bundle."
+        },
+        {
+          "id": "websockets",
+          "revision": "17.4",
+          "description": "Exact frozen dependency source plus required licence and build materials; verify presence against the Windows x64 bundle."
+        },
+        {
+          "id": "yt-dlp-ejs",
+          "revision": "0.9.0",
+          "description": "Exact frozen dependency source plus required licence and build materials; verify presence against the Windows x64 bundle."
+        },
+        {
+          "id": "pyinstaller",
+          "revision": "6.22.3",
+          "description": "yt-dlp Pyinstaller-Builds 2026.11.16.221544 Windows x64 bootloader/build inputs, with the applicable licence exception."
+        },
+        {
+          "id": "cpython",
+          "revision": "3.14.10",
+          "description": "Exact Python version read from FileVersion/ProductVersion resources in the bundled python314.dll, with its source/build inputs and notices."
+        },
+        {
+          "id": "native-bundled-libraries",
+          "revision": null,
+          "description": "Account for native code in the hash-bound binary inventory, including exact revisions, source, patches, build inputs and notices; document any applicable System Library exclusions."
+        }
+      ],
+      "evidence": {
+        "mainSource": "https://github.com/yt-dlp/yt-dlp/tree/2026.12.06",
+        "coreSourceTarball": {
+          "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/yt-dlp.tar.gz",
+          "sha256": "cab73de8438ec1e56bd7bc50d7924e56cce46a75927cd58c5ea9ca8ad0676e4f",
+          "digestSource": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/SHA2-256SUMS",
+          "retrieved": true,
+          "includedInRelease": false,
+          "verification": "tools/source-evidence/yt-dlp-core-source-verification.json",
+          "scope": "Core release tarball; not the complete frozen Windows executable sources."
+        },
+        "pinnedBuildFiles": "tools/source-evidence/yt-dlp-provenance.json",
+        "thirdPartyNotices": "tools/licenses/yt-dlp-THIRD_PARTY_LICENSES.txt",
+        "status": "Pinned upstream build workflow/requirements preserved; complete matching Windows dependency source bundle not obtained.",
+        "nativeBinaryInventory": "tools/source-evidence/yt-dlp-binary-inventory.json",
+        "buildToolScope": "Pinned requirements include build tools. Their source is not automatically required when they are general-purpose unmodified tools outside the distributed work. setuptools/packaging are explicitly excluded by the upstream PyInstaller recipe. The bundled bootloader and native libraries still need accounting."
+      }
+    }
+  ]
+}

@@ -6,7 +6,7 @@ ChurchKit 0.5.0 adds a visual editor for its audience screens. The examples belo
 
 Open **Layouts** in the sidebar. Choose **Results**, **Counting** or **Scripture**, then select an object on the canvas or in the object list. Drag to move it, use its handles to resize it, or enter precise values in the inspector. Add text, dynamic text, an image, a rectangle or results bars from the toolbar.
 
-The inspector controls fonts, colours, alignment, position, size, opacity and visibility. Results bars also have separate colours for names, totals, secondary text, the track, and bars below/above the passing threshold. Use one or two columns and choose how many candidates appear per page.
+The inspector controls fonts, colours, alignment, position, size, opacity and visibility. Results bars also have separate colours for names, totals, secondary text, the track, and bars below/above the passing threshold. Use one or two columns and choose up to 14 candidates per page. The default is two columns of seven. To update an existing saved design, select **Results → Results bars**, set **Candidates per page** to **14**, then choose **Save layout**.
 
 Your edits remain a private preview until **Save layout**. Unsaved drafts are saved separately and restored after closing, restarting or updating. Undo/redo and JSON import/export are available; imported layouts remain private until saved. PNG, JPEG and WebP images are embedded in the design.
 

@@ -1,7 +1,7 @@
 'use strict';
 (function (global) {
   const MAX_TEXT = 16000;
-  const LANGUAGES = new Set(['en-US', 'ro-RO']);
+  const languages = typeof module === 'object' && module.exports ? require('./speech-languages.js') : global.ChurchKitSpeechLanguages;
   function browserVersion(navigator) {
     const ua = String(navigator.userAgent || '');
     const match = ua.match(/\bChrome\/(\d+)\./);
@@ -13,7 +13,11 @@
     if (!value || typeof value !== 'object') throw new Error('Invalid speech command.');
     if (value.type === 'shutdown') return {type: 'shutdown'};
     if (!['start', 'stop'].includes(value.type) || typeof value.sessionId !== 'string' || !/^[A-Za-z0-9._:-]{1,160}$/.test(value.sessionId)) throw new Error('Invalid speech session.');
-    if (value.type === 'start' && (!LANGUAGES.has(value.language) || value.localOnly !== false)) throw new Error('Unsupported speech language or mode.');
+    if (value.type === 'start') {
+      const language = languages.normalizeLocale(value.language);
+      if (!language || value.localOnly !== false) throw new Error('Choose online speech and a valid language locale, such as en-US or fr-FR.');
+      return {...value, language};
+    }
     return value;
   }
   function createSSEParser(onCommand) {
@@ -254,7 +258,7 @@
       const valid = () => session.cycle === cycle && this.current === session && !session.ended;
       recognition.onstart = () => {
         if (!valid() || !session.desired) return;
-        this.status(session, 'listening', 'Listening in ' + (session.language === 'ro-RO' ? 'Romanian' : 'English'), 'Your words are going to VerseCue. You can minimize this window while it listens.');
+        this.status(session, 'listening', 'Listening in ' + languages.labelFor(session.language), 'Your words are going to VerseCue. You can minimize this window while it listens.');
       };
       recognition.onresult = event => {
         if (!valid() || session.resultsClosed || !event.results) return;
@@ -280,7 +284,7 @@
           this.event(session, {type: 'error', code, fatal: false, message: 'Chrome lost its speech connection. Trying again…'}); return;
         }
         if (code === 'aborted') return;
-        const messages = {'not-allowed': 'Chrome microphone access was denied. Allow access, then start again.', 'service-not-allowed': 'Chrome’s speech service is unavailable for this browser or its settings. Check Google Chrome and your network.', 'network': 'Chrome cannot reach its speech service. Check the internet connection, then start again.', 'audio-capture': 'Chrome could not capture the microphone.', 'language-not-supported': 'Chrome’s speech service does not support the selected language.'};
+        const messages = {'not-allowed': 'Chrome microphone access was denied. Allow access, then start again.', 'service-not-allowed': 'Chrome’s speech service is unavailable for this browser or its settings. Check Google Chrome and your network.', 'network': 'Chrome cannot reach its speech service. Check the internet connection, then start again.', 'audio-capture': 'Chrome could not capture the microphone.', 'language-not-supported': 'Chrome’s online speech service cannot use ' + languages.labelFor(session.language) + ' (' + session.language + ') here. Choose another language or dialect in ChurchKit.'};
         void this.fail(session, code, messages[code] || 'Chrome stopped speech recognition (' + code + '). Start recording again in ChurchKit.');
       };
       recognition.onend = () => {

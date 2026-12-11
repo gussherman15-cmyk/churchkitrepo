@@ -131,6 +131,28 @@ test('the native chooser stages a signed file, preserves it on cancellation and 
   assert.equal(f.core.status().pendingVersion, null); assert.ok(!f.calls.includes('restart'));
 });
 
+test('a signed app can migrate the publisher release source without enabling automatic checks', async t => {
+  const f=fixture(t,{saved:{repository:'Church-Tools/Old-Releases',autoCheck:false,lastCheckedAt:123},controller:{config:{repository:'church-tools/releases',previousRepositories:['church-tools/old-releases']}}});
+  assert.deepEqual(f.updates.status().settings,{repository:'church-tools/releases',autoCheck:false});
+  assert.equal(f.preferences().repository,'church-tools/releases');
+  assert.equal(f.preferences().lastCheckedAt,0);
+  await f.updates.reportReady();
+  assert.equal(f.pendingTimers().length,0);
+  await f.updates.checkForUpdates();
+  assert.ok(f.calls.some(call=>Array.isArray(call)&&call[0]==='check'&&call[1]==='church-tools/releases'));
+  assert.equal(f.updates.status().prepared,null);
+});
+
+test('release source migration preserves custom repositories and an explicitly disabled source', async t => {
+  for(const repository of ['another-owner/custom-releases','']){
+    const f=fixture(t,{saved:{repository,autoCheck:false,lastCheckedAt:123},controller:{config:{repository:'church-tools/releases',previousRepositories:['church-tools/old-releases']}}});
+    assert.deepEqual(f.updates.status().settings,{repository,autoCheck:false});
+    assert.equal(f.preferences().repository,repository);
+    await f.updates.reportReady();
+    assert.equal(f.pendingTimers().length,0);
+  }
+});
+
 test('GitHub download passes through the real verifier and exposes a review without automatic installation', async t => {
   const f = fixture(t);
   await f.updates.configureUpdates({repository: 'https://github.com/church-tools/churchkit', autoCheck: true});

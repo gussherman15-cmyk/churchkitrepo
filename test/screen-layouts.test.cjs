@@ -80,13 +80,24 @@ test('object count, text length and bar page controls have explicit limits', () 
   const library = Layouts.defaultLayouts(); library.results.elements = Array.from({length: 41}, (_, index) => textElement({id: 'text-' + index}));
   assert.throws(() => Layouts.validateLayouts(library), /40 objects/);
   assert.throws(() => Layouts.validateLayouts(change(textElement({text: 'x'.repeat(12001)}))), /12000/);
-  for (const patch of [{pageSize: 0}, {pageSize: 13}, {pageSize: 2.5}, {columns: 3}, {showRoles: 1}]) {
+  for (const patch of [{pageSize: 0}, {pageSize: 15}, {pageSize: 2.5}, {columns: 3}, {showRoles: 1}]) {
     assert.throws(() => Layouts.validateLayouts(change({id: 'bars', type: 'bars', x: 0, y: 0, width: 1000, height: 600, ...patch})), Error);
+  }
+  for (const pageSize of [12, 13, 14]) {
+    const accepted = Layouts.validateLayouts(change({id: 'bars', type: 'bars', x: 0, y: 0, width: 1000, height: 600, pageSize}));
+    assert.equal(accepted.results.elements[0].pageSize, pageSize);
   }
 });
 
 test('multiple bar objects, hidden objects and PNG export agree on deterministic page counts', () => {
   const library = Layouts.defaultLayouts(), layout = library.results;
+  const boundary = {...Layouts.sampleSnapshot('results'), candidates: Array.from({length: 14}, (_, id) => ({id, name: 'Candidate ' + id, votes: id}))};
+  assert.equal(Layouts.pageSizeForLayout(layout), 14);
+  assert.equal(Layouts.pageCount(boundary, layout), 1);
+  assert.equal(Renderer.pageCount(boundary, layout), 1);
+  boundary.candidates.push({id: 14, name: 'Candidate 14', votes: 14});
+  assert.equal(Layouts.pageCount(boundary, layout), 2);
+  assert.equal(Renderer.pageCount(boundary, layout), 2);
   const bars = layout.elements.find(value => value.type === 'bars'); bars.pageSize = 8;
   layout.elements.push({...bars, id: 'second-bars', pageSize: 5});
   const snapshot = {...Layouts.sampleSnapshot('results'), candidates: Array.from({length: 13}, (_, id) => ({id, name: 'Candidate ' + id, votes: id}))};

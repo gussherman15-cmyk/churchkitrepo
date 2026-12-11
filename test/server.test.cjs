@@ -67,6 +67,24 @@ async function fixture(t, overrides = {}) {
     publish: (revision, mode = 'results', destination = 'web') => request('/api/election/publish', {method: 'POST', data: {revision, mode, destination}, authorized: true})};
 }
 
+test('YouTube inspection and downloads require the current explicit authorisation before tools run', async t => {
+  const calls=[];
+  const f=await fixture(t,{media:{inspect:async body=>{calls.push(['inspect',body]);return {title:'Authorised clip'};},enqueue:async body=>{calls.push(['enqueue',body]);return {id:'authorised-job'};}}});
+  for(const route of ['/api/media/inspect','/api/media/jobs']){
+    for(const permission of [{},{authorized:true},{authorized:false,authorization:'youtube-permission-v1'},{authorized:true,authorization:'old-confirmation'}]){
+      const response=await f.request(route,{method:'POST',authorized:true,data:{url:'https://www.youtube.com/watch?v=YE7VzlLtp-4',...permission}});
+      assert.equal(response.status,400);
+      assert.match(response.json.error,/YouTube authorisation/);
+    }
+  }
+  assert.deepEqual(calls,[]);
+  for(const [route,status] of [['/api/media/inspect',200],['/api/media/jobs',201]]){
+    const response=await f.request(route,{method:'POST',authorized:true,data:{url:'https://www.youtube.com/watch?v=YE7VzlLtp-4',authorized:true,authorization:'youtube-permission-v1'}});
+    assert.equal(response.status,status);
+  }
+  assert.deepEqual(calls.map(call=>call[0]),['inspect','enqueue']);
+});
+
 test('loopback Host and cookie/origin/client-header guards protect private state and writes', async t => {
   const f = await fixture(t);
   assert.equal((await f.request('/api/settings')).status, 401);
@@ -335,7 +353,7 @@ test('pending publication and media inspection prevent restart and both success 
   assert.throws(() => f.app.freezeForUpdate(), /ProPresenter operation/);
   publication.resolve({sent: true}); assert.equal((await publishing).status, 200);
   assert.doesNotThrow(() => f.app.assertCanUpdate());
-  const inspecting = f.request('/api/media/inspect', {method: 'POST', data: {url: 'https://www.youtube.com/watch?v=example'}, authorized: true});
+  const inspecting = f.request('/api/media/inspect', {method: 'POST', data: {url: 'https://www.youtube.com/watch?v=example', authorized: true, authorization: 'youtube-permission-v1'}, authorized: true});
   await inspectionStarted.promise; assert.throws(() => f.app.freezeForUpdate(), /media check/);
   inspection.reject(new Error('Video inspection failed')); const failed = await inspecting;
   assert.equal(failed.status, 400); assert.match(failed.json.error, /Video inspection failed/);

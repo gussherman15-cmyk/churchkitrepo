@@ -1,7 +1,8 @@
 # ChurchKit updates
 
 Release source: **https://github.com/gussherman15-cmyk/churchkitrepo**  
-Current release: **0.5.0**, Windows x64
+Latest published release: **0.5.0**, Windows x64
+Prepared source changes: **0.6.0**; see [release notes](release-notes/0.6.0.md) and [validation](VALIDATION.md).
 
 First updater-enabled release: **0.4.0**, Windows x64
 
@@ -31,6 +32,10 @@ The download is verified before it becomes installable. The install step waits f
 ### An offline computer
 
 On another computer, download the `.churchkit-update` asset from the same release. Copy it using a USB drive, then use **Settings → Updates → Choose update file**. The same verification, review, save and restart flow applies. Do not rename a ZIP to `.churchkit-update`; they are different formats.
+
+## Private development repository
+
+Use a separate public releases repository for the current desktop transport. The release workflow accepts `CHURCHKIT_RELEASE_REPOSITORY` and a publishing credential held only in Actions. A signed transition update can migrate the old official source. Follow [docs/PRIVATE-UPDATES.md](docs/PRIVATE-UPDATES.md) before changing repository visibility.
 
 ## Set up GitHub publishing once
 
@@ -84,6 +89,9 @@ The ordinary user downloads only the small application asset. The full Windows Z
 | `ChurchKit-VERSION.churchkit-update` | Small signed application update for an updater-enabled installation |
 | `ChurchKit-VERSION-Windows.zip` | Complete Windows application folder for a new computer |
 | `ChurchKit-VERSION-Upgrade-from-0.3.0.zip` | One-time installation of the updater into the supplied 0.3.0 runtime |
+| `ChurchKit-VERSION-Source.zip` | Exact application source snapshot, GPL grant and build instructions |
+| `source-release.json` and `SOURCE-AVAILABILITY.md` | Source inventory and links to the matching component sources |
+| Component source ZIPs | Corresponding source/build material for bundled GPL executables |
 | Checksums and release metadata | Verification and release troubleshooting |
 
 Keep the exact `.churchkit-update` naming convention. The client requires a single uploaded `ChurchKit-VERSION.churchkit-update` asset on a published stable `vVERSION` release. A GitHub download is only the transport: its contents still need the pinned publisher signature and compatible manifest.
@@ -102,6 +110,14 @@ This first runtime generation is `churchkit-win-x64-e45.7.0-b1`, with bootstrap 
 
 The updater cache and journal are under `%LOCALAPPDATA%\ChurchKit\Updates\churchkit-win-x64-e45.7.0-b1`. Settings, elections and media queue records remain under `%APPDATA%\ChurchKit`. The updater never extracts an arbitrary ZIP or overwrites the running application's ASAR file.
 
+## Corresponding-source preparation
+
+The publisher now requires source assets as well as binaries. Obtain and review the exact component source bundles, then pin each filename, byte count and SHA-256 in `tools/source-manifest.json`. See [CORRESPONDING-SOURCE.md](CORRESPONDING-SOURCE.md) for the required inventory. The current Gyan and yt-dlp source bundles remain outstanding.
+
+For GitHub Actions, attach the pinned bundles to a dedicated release in the configured public release repository and set `CHURCHKIT_COMPONENT_SOURCE_TAG` to that tag. The workflow downloads only the manifest-listed names, verifies size and hash, and passes them to packaging. Use a prerelease for the component-source collection so it cannot become the latest stable application update. During a two-repository transition, make the component source assets available to each publishing destination.
+
+For a local release, pass `--component-source-dir PATH` to the package command and supply the exact `--commit` used for the build. Application source is generated from that commit without Git history or secrets. Before publication its shipped files are compared with the signed ASAR, and the actual tools inside the full ZIP are compared with the source inventory. A matching version number alone is insufficient.
+
 ## Local release build
 
 On the Windows development machine, with the private PEM outside the repository:
@@ -112,8 +128,9 @@ node scripts/fetch-windows-tools.cjs
 npm test
 $env:CHURCHKIT_UPDATE_SIGNING_KEY = 'C:\private\ChurchKit-Release-Signing-Key.pem'
 npm run build:win
-npm run build:update -- --notes release-notes/0.5.0.md
-python scripts/package-release.py package --tag v0.5.0 --notes release-notes/0.5.0.md
+npm run build:update -- --notes release-notes/0.6.0.md
+$churchkitSourceCommit = git rev-parse HEAD
+python scripts/package-release.py package --tag v0.6.0 --commit $churchkitSourceCommit --notes release-notes/0.6.0.md --component-source-dir C:\sources\churchkit-components
 ```
 
 The package command writes release assets to `dist/release`. Use the actual version and its notes file for later releases. The normal updater build refuses to sign with a key that does not match the public trust file. The private key is read for signing and is not copied into an artifact.

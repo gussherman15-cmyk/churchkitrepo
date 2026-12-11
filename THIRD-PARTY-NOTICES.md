@@ -1,6 +1,11 @@
 # Third-party components
 
-ChurchKit preserves the user's supplied VerseCue and AGM application sources as adapted modules. Original VerseCue embedded Bible data, runtime code, licenses, copyright notices and model information are retained in `public/modules/versecue.html`. No ownership or relicensing of the supplied components is asserted.
+ChurchKit's original application code, including the owner's VerseCue and
+AGM/VoteCue code and ChurchKit adaptations, is licensed under GPL-3.0-or-later.
+See `LICENSE` and `LICENSING.md`. This grant does not relicense third-party
+runtime code, Bible content, speech models or other separately licensed
+materials. Retain their copyright, attribution and licence notices, including
+the applicable notices embedded in `public/modules/versecue.html`.
 
 ## Desktop runtime
 
@@ -16,4 +21,17 @@ The Windows application bundles these standalone tools outside `app.asar`:
 
 Exact download URLs, versions, original archive SHA-256 hashes and installed-file hashes are retained in the manifest. The development source helper fetches those exact upstream releases and verifies them before installation. Those upstream projects are independent of ChurchKit.
 
-This preview is supplied with source for the ChurchKit integration. Review redistribution requirements, including corresponding source requirements for GPL components, before publishing a commercial or public release. Bundled executables must retain their upstream license notices.
+## Corresponding source
+
+`tools/source-manifest.json` records the source materials identified for the
+exact media-tool binaries and the items still needed. The current FFmpeg and
+yt-dlp source entries are incomplete; this notice does not certify their
+corresponding-source provision. Upstream source links and notices alone do not
+establish that all bundled dependency sources and build materials are supplied.
+
+Application source snapshots, build instructions and the release gate are
+described in `CORRESPONDING-SOURCE.md` and `BUILDING-FROM-SOURCE.md`. Binary
+distribution, whether free or paid, must satisfy each applicable licence.
+Preserve these notices and publish the matching required source assets beside
+the binary downloads. A GPL grant for ChurchKit does not remove those
+third-party obligations.

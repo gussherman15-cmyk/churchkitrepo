@@ -1,8 +1,18 @@
 # ChurchKit for Windows
 
-**Version 0.5.0 · development preview · Windows 10/11, x64**
+**Version 0.6.0 · in development · Windows 10/11, x64**
 
-ChurchKit brings VerseCue, the AGM election controller and a YouTube media downloader into one Windows desktop workspace. The supplied VerseCue engine and embedded Bible data are retained. VoteCue now runs directly inside the shared interface, with a straightforward candidate form, automatic saving, a live-count switch and editable audience layouts.
+ChurchKit brings VerseCue, the AGM election controller and a YouTube media downloader into one Windows desktop workspace. The supplied VerseCue engine and English KJV are retained; other Bible translations are installed by the user. VoteCue now runs directly inside the shared interface, with a straightforward candidate form, automatic saving, a live-count switch and editable audience layouts.
+
+## Changes prepared for 0.6.0
+
+- ChurchKit, VerseCue and AGM application code are now GPL-3.0-or-later. See [LICENSING.md](LICENSING.md), [BUILDING-FROM-SOURCE.md](BUILDING-FROM-SOURCE.md) and [CORRESPONDING-SOURCE.md](CORRESPONDING-SOURCE.md).
+- English KJV remains built in. The bundled Romanian translation is removed. Install Romanian or other translations from local JSON, USFM or USX files; existing user imports remain on the computer.
+- Chrome speech has a language/dialect picker and a custom locale option. The choices follow Google's published Chrome speech demo; availability depends on Chrome's online service. The local Parakeet models retain their own language limits.
+- MediaCue asks for YouTube authorisation and any required rights-holder permission before it checks or downloads a video. Changing a link and retrying a job require a fresh confirmation.
+- Publishing can use a separate public releases repository while development stays private. Existing installations can migrate their update source through a signed update. See [Private development and updates](docs/PRIVATE-UPDATES.md).
+
+These changes are not a published binary release yet. The source preparation step identifies missing corresponding-source materials for the bundled GPL media binaries; publication requires those materials to be supplied and checked. The existing 0.5.0 installation instructions below refer to that published release.
 
 ## What changed in 0.5.0
 
@@ -56,13 +66,13 @@ The repository includes a Windows GitHub Actions release workflow. After the one
 
 ## VerseCue
 
-Open **VerseCue** for the existing English/Romanian Bible search, reference recognition, transcript history, Bible import, microphone selection, and local speech-model tools.
+Open **VerseCue** for Bible search, reference recognition, transcript history, local Bible imports, microphone selection, and speech-model tools.
 
-- The supplied built-in Bible data and original license/credit material are retained.
+- English KJV is built in with its conversion licence/credit notice. Romanian and other translations are user-installed; removing the retired Romanian default does not delete your imported editions. See [Bible installation](docs/BIBLES.md).
 - Manual Bible search is ready without a speech-model download.
 - Local transcription uses the original on-device Parakeet engine. Select and download a model inside VerseCue: the small English model is approximately 136 MB, the multilingual CPU model approximately 670 MB, and the GPU model approximately 1.26 GB, plus a runtime download. These sizes come from the supplied model catalog; performance depends on your hardware.
 - **Chrome online speech** uses Google Chrome 135 or later installed on the same PC and needs internet access. Select Chrome in VerseCue, press Record, then allow the microphone in the helper window. Choose the microphone in that helper; Chrome and ChurchKit have separate microphone settings. After it shows Listening, minimise it and control Record/Stop from VerseCue. Audio is processed by Google's online speech service. No local model download or Google API key is needed for this option.
-- Chrome opens only on demand and uses a dedicated ChurchKit profile. Normal startup does not launch Chrome or scan its version. English, Romanian and the existing automatic language switching remain available. A missing/old Chrome installation, denied permission or a network/service failure produces a visible error; Parakeet remains available offline after its model is downloaded.
+- Chrome opens only on demand and uses a dedicated ChurchKit profile. Normal startup does not launch Chrome or scan its version. Choose a Chrome language/dialect or a valid custom BCP 47 locale. The existing English/Romanian Auto option remains available; adding a speech language does not install a Bible or add languages to a Parakeet model. A missing/old Chrome installation, denied permission or a network/service failure produces a visible error; Parakeet remains available offline after its model is downloaded.
 - New profiles start with automatic scripture projection **off**. Turn it on deliberately in VerseCue after testing its matching and projection settings.
 - Shared computer address, API port and scripture Message mapping come from **PresenterLink**. VerseCue retains scripture-specific accuracy, bilingual display and automatic-output settings.
 - Use VerseCue's export tools to back up transcripts, imported Bibles and other data. These are stored in the application's local browser profile.
@@ -98,7 +108,7 @@ Use **Edit screen** in the audience panel to design the vote-count screen. Open 
 
 **Open audience screen** creates a separate audience window. Move it to your display and press **F11** for fullscreen; **Esc** leaves fullscreen. The audience page is also available at `http://127.0.0.1:47821/output` while ChurchKit is open.
 
-Expand **More output options** and use **Export PNG slides** to capture the displayed design at 1920 × 1080 in the desktop app. Each result-bar object can use up to 12 candidates per page. The audience screen advances through larger lists every 10 seconds without restarting pagination on each vote. The exporter captures every page from one snapshot. Import the PNGs into ProPresenter for a static presentation.
+Expand **More output options** and use **Export PNG slides** to capture the displayed design at 1920 × 1080 in the desktop app. Each result-bar object can use up to 14 candidates per page; the default layout shows two columns of seven. The audience screen advances through larger lists every 10 seconds without restarting pagination on each vote. The exporter captures every page from one snapshot. Import the PNGs into ProPresenter for a static presentation.
 
 ### Design the screens
 
@@ -151,9 +161,9 @@ Rehearse this in your installed ProPresenter version: embedded web rendering and
 ## MediaCue
 
 1. Paste a single YouTube video URL.
-2. Use **Check link** to load its title, channel and duration.
-3. Choose **MP4 video** and a resolution cap (720p, 1080p or 2160p), or **MP3 audio**.
-4. Confirm that you own or have permission to download and use the media, then click **Download**.
+2. Confirm the download is authorised by YouTube or that you have its prior written permission, and that you have any required rights-holder permission to download and use the content.
+3. Use **Check link** to load the title, channel and duration, then choose **MP4 video** and a resolution cap (720p, 1080p or 2160p), or **MP3 audio**.
+4. Click **Download**. Editing the link clears the confirmation; **Retry** returns the job to the form for a fresh confirmation.
 5. **Show file** reveals a completed download. Drag it from Windows Explorer into the ProPresenter media bin or playlist.
 
 Downloads run one at a time with a queue, progress, cancellation and recovery of interrupted jobs. The MP4 route prefers H.264/AAC when available and uses FFmpeg for merging/conversion; the source determines available quality. MP3 extraction uses 192 kbps. No trimming or normalization editor is included yet.
@@ -188,7 +198,7 @@ npm run check
 npm start
 $env:CHURCHKIT_UPDATE_SIGNING_KEY = 'C:\private\ChurchKit-Release-Signing-Key.pem'
 npm run build:win
-npm run build:update -- --notes release-notes/0.5.0.md
+npm run build:update -- --notes release-notes/0.6.0.md
 ```
 
 `fetch-windows-tools.cjs` downloads the manifest's exact official upstream releases, verifies the archive SHA-256, extracts only the listed executables and verifies each extracted file. The default Windows build produces a ready-to-run application folder at `dist/win-unpacked`; open `ChurchKit.exe` in that folder. Build commands run the source syntax gate, package the application, create the fixed bootstrap and signed base, then validate both archives and their compatibility. The private signing key must match `updater/trust.json`; keep it outside the repository. You can repeat the packaged check with `npm run check:package`. To create a conventional per-user installer on a Windows development machine, run `npm run build:win:installer`. This release distributes the application folder in a ZIP; the installer target has not been executed on native Windows during this development session. Building and changing the source requires reviewing the licenses of any redistributed dependencies.
