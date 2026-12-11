@@ -56,6 +56,7 @@
     let layouts = null, savedLayouts = null, savedJSON = '', currentJSON = null, revision = 0, draftRevision = 0;
     let mode = 'results', selectedId = null, loaded = false, loadPromise = null, saving = false, destroyed = false;
     let undoStack = [], redoStack = [], editing = null, gesture = null, keyboardBefore = null;
+    let snapEnabled = true, gridVisible = true, gridSize = 40;
     let fields = [], previewData = 'sample', page = 0, scale = 1, lastRender = {pages: 1, page: 0};
     let draftTimer = null, draftPromise = null, persistedJSON = '', draftSaved = false, draftError = '', draftConflict = false;
     let pendingImageAction = null, dialogResolver = null, activeSave = null, imagePromise = null, discardPromise = null, discarding = false, reloadPromise = null, reloading = false;
@@ -247,8 +248,52 @@
       nodes.previewNote.textContent = mode === 'counting' ? 'Counting screen · candidate counts stay hidden.' : previewData === 'current' && mode !== 'scripture' ? 'Private preview using your current session.' : 'Private preview using sample content.';
       renderOverlay();
     }
+    function updateGrid() {
+      if (!nodes.grid) return;
+      nodes.grid.hidden = !gridVisible;
+      nodes.grid.style.backgroundSize = gridSize + 'px ' + gridSize + 'px';
+      nodes.snapToggle.checked = snapEnabled;
+      nodes.gridToggle.checked = gridVisible;
+      nodes.gridSize.value = String(gridSize);
+    }
+    function alignToGrid(rect, handle = null) {
+      if (!snapEnabled) return rect;
+      const rounded = value => Math.round(value / gridSize) * gridSize;
+      const next = {...rect};
+      if (!handle) {
+        next.x = Math.max(0, Math.min(WIDTH - rect.width, rounded(rect.x)));
+        next.y = Math.max(0, Math.min(HEIGHT - rect.height, rounded(rect.y)));
+      } else {
+        const left = handle.includes('w') ? rounded(rect.x) : rect.x;
+        const top = handle.includes('n') ? rounded(rect.y) : rect.y;
+        const right = handle.includes('e') ? rounded(rect.x + rect.width) : rect.x + rect.width;
+        const bottom = handle.includes('s') ? rounded(rect.y + rect.height) : rect.y + rect.height;
+        if (right - left >= 1 && left >= 0 && right <= WIDTH) { next.x = left; next.width = right - left; }
+        if (bottom - top >= 1 && top >= 0 && bottom <= HEIGHT) { next.y = top; next.height = bottom - top; }
+      }
+      return next;
+    }
+    function renderGuides(item) {
+      nodes.guides.replaceChildren();
+      if (!item) return;
+      const xCenter = item.x + item.width / 2, yCenter = item.y + item.height / 2;
+      // Show the screen's exact centre axes when an object approaches them.
+      if (Math.abs(xCenter - WIDTH / 2) < 20) nodes.guides.append(el('div', {class: 'le-guide le-guide-vertical', 'aria-hidden': 'true'}));
+      if (Math.abs(yCenter - HEIGHT / 2) < 20) nodes.guides.append(el('div', {class: 'le-guide le-guide-horizontal', 'aria-hidden': 'true'}));
+    }
+    function centerSelected(axis) {
+      if (!selected()) return;
+      mutate('Centre object', current => {
+        const item = current.elements.find(value => value.id === selectedId);
+        if (!item) return;
+        if (axis === 'horizontal' || axis === 'both') item.x = Math.round((WIDTH - item.width) / 2 * 100) / 100;
+        if (axis === 'vertical' || axis === 'both') item.y = Math.round((HEIGHT - item.height) / 2 * 100) / 100;
+      });
+      nodes.frame.focus({preventScroll: true});
+    }
     function renderOverlay() {
       nodes.overlay.replaceChildren();
+      renderGuides(gesture ? selected() : null);
       for (const item of layout().elements) {
         if (item.hidden && item.id !== selectedId) continue;
         const box = el('div', {class: 'le-object-hit' + (item.id === selectedId ? ' selected' : '') + (item.hidden ? ' le-hidden-object' : ''), 'data-element-id': item.id, 'aria-hidden': 'true'});
@@ -342,7 +387,16 @@
       fields = [];
       nodes.inspector.replaceChildren();
       const screen = section(MODE_LABELS[mode] + ' screen');
-      colorField('Background', layout().background, value => { layout().background = value; }, screen, 'le-background');
+      const transparent = layout().background === 'transparent';
+      const backgroundRow = el('div', {class: 'le-background-options'});
+      const transparentLabel = el('label', {class: 'le-check'}), transparentInput = el('input', {type: 'checkbox', id: 'le-background-transparent', checked: transparent});
+      transparentLabel.append(transparentInput, el('span', {}, 'Transparent background (overlay media/video)'));
+      backgroundRow.append(transparentLabel, el('p', {class: 'le-help'}, 'Use this with an OBS browser source, transparent PNG, or other compositing workflow. The editor still shows a dark canvas for visibility.'));
+      screen.append(backgroundRow);
+      transparentInput.addEventListener('change', () => run(() => mutate('Change background transparency', current => {
+        current.background = transparentInput.checked ? 'transparent' : '#101214';
+      })));
+      if (!transparent) colorField('Background colour', layout().background, value => { layout().background = value; }, screen, 'le-background');
       const item = selected();
       if (!item) {
         const empty = el('div', {class: 'le-inspector-empty'});
@@ -354,6 +408,9 @@
       nodes.inspector.append(heading);
       const controls = el('div', {class: 'le-object-actions'});
       controls.append(button('Duplicate', 'le-duplicate', duplicateSelected), button('Delete', 'le-delete', deleteSelected, 'le-button le-danger'));
+      const alignment = el('div', {class: 'le-align-actions', role: 'group', 'aria-label': 'Centre selected object on screen'});
+      alignment.append(button('Centre horizontally', 'le-center-horizontal', () => centerSelected('horizontal')), button('Centre vertically', 'le-center-vertical', () => centerSelected('vertical')), button('Centre both', 'le-center-both', () => centerSelected('both')));
+      nodes.inspector.append(alignment);
       nodes.inspector.append(controls);
       const geometry = section('Position & size');
       const grid = el('div', {class: 'le-field-grid'}); geometry.append(grid);
@@ -608,7 +665,8 @@
       if (!gesture || event.pointerId !== gesture.pointerId) return;
       const dx = (event.clientX - gesture.startX) / scale, dy = (event.clientY - gesture.startY) / scale;
       if (!gesture.changed && Math.abs(dx * scale) + Math.abs(dy * scale) < 3) return;
-      const rect = gesture.handle ? resizedRect(gesture.item, gesture.handle, dx, dy, WIDTH, HEIGHT, event.shiftKey) : movedRect(gesture.item, dx, dy, WIDTH, HEIGHT);
+      const raw = gesture.handle ? resizedRect(gesture.item, gesture.handle, dx, dy, WIDTH, HEIGHT, event.shiftKey) : movedRect(gesture.item, dx, dy, WIDTH, HEIGHT);
+      const rect = alignToGrid(raw, gesture.handle);
       const item = selected(); if (!item) return;
       Object.assign(item, rect);
       gesture.changed = true; currentJSON = null; draftSaved = false; renderScene(); syncGeometryFields(); updateStatus({fast: true}); event.preventDefault();
@@ -669,14 +727,28 @@
       nodes.previewData = el('select', {id: 'le-preview-data'}); nodes.previewData.append(el('option', {value: 'sample'}, 'Sample content'), el('option', {value: 'current'}, 'Current session'));
       nodes.previewData.addEventListener('change', () => { previewData = nodes.previewData.value; page = 0; renderScene(); }); dataLabel.append(nodes.previewData);
       nodes.zoom = el('span', {class: 'le-muted'}, '1920 × 1080'); previewBar.append(dataLabel, nodes.zoom);
+      const snapToolbar = el('div', {class: 'le-snap-toolbar', role: 'group', 'aria-label': 'Canvas alignment options'});
+      const snapLabel = el('label', {class: 'le-snap-option'}), gridLabel = el('label', {class: 'le-snap-option'});
+      nodes.snapToggle = el('input', {type: 'checkbox', id: 'le-snap-toggle', checked: true});
+      nodes.gridToggle = el('input', {type: 'checkbox', id: 'le-grid-toggle', checked: true});
+      snapLabel.append(nodes.snapToggle, el('span', {}, 'Snap to grid'));
+      gridLabel.append(nodes.gridToggle, el('span', {}, 'Show grid'));
+      const sizeLabel = el('label', {class: 'le-snap-option'}, 'Grid spacing');
+      nodes.gridSize = el('select', {id: 'le-grid-size', 'aria-label': 'Grid spacing'});
+      for (const size of [10, 20, 40, 80, 120]) nodes.gridSize.append(el('option', {value: size}, size + ' px'));
+      sizeLabel.append(nodes.gridSize);
+      nodes.snapToggle.addEventListener('change', () => { snapEnabled = nodes.snapToggle.checked; });
+      nodes.gridToggle.addEventListener('change', () => { gridVisible = nodes.gridToggle.checked; updateGrid(); });
+      nodes.gridSize.addEventListener('change', () => { gridSize = Number(nodes.gridSize.value); updateGrid(); });
+      snapToolbar.append(snapLabel, gridLabel, sizeLabel);
       nodes.frame = el('div', {class: 'le-stage-frame', id: 'le-canvas', tabindex: 0, role: 'region', 'aria-label': 'Screen canvas. Select objects, drag to move, use arrow keys to adjust or Delete to remove.'});
-      nodes.stage = el('div', {class: 'le-stage'}); nodes.renderHost = el('div', {class: 'le-render-host'}); nodes.overlay = el('div', {class: 'le-selection-overlay'}); nodes.stage.append(nodes.renderHost, nodes.overlay); nodes.frame.append(nodes.stage);
+      nodes.stage = el('div', {class: 'le-stage'}); nodes.renderHost = el('div', {class: 'le-render-host'}); nodes.grid = el('div', {class: 'le-alignment-grid', 'aria-hidden': 'true'}); nodes.guides = el('div', {class: 'le-alignment-guides', 'aria-hidden': 'true'}); nodes.overlay = el('div', {class: 'le-selection-overlay'}); nodes.stage.append(nodes.renderHost, nodes.grid, nodes.guides, nodes.overlay); nodes.frame.append(nodes.stage); updateGrid();
       nodes.frame.addEventListener('pointerdown', pointerDown); nodes.frame.addEventListener('pointermove', pointerMove); nodes.frame.addEventListener('pointerup', pointerUp); nodes.frame.addEventListener('pointercancel', pointerUp); nodes.frame.addEventListener('blur', keyUp);
       const beneath = el('div', {class: 'le-canvas-footer'}); nodes.previewNote = el('p', {class: 'le-help'}); nodes.pagination = el('div', {class: 'le-pagination'}); nodes.pageLabel = el('span', {class: 'le-muted'});
       nodes.pagePrev = button('Previous', 'le-page-prev', () => { page = Math.max(0, page - 1); renderScene(); }); nodes.pageNext = button('Next', 'le-page-next', () => { page++; renderScene(); }); nodes.pagination.append(nodes.pagePrev, nodes.pageLabel, nodes.pageNext); beneath.append(nodes.previewNote, nodes.pagination);
       const layers = el('section', {class: 'le-layers-panel'}), layersHeading = el('div', {class: 'le-panel-heading'}); nodes.limit = el('span', {class: 'le-muted'}); layersHeading.append(el('h3', {}, 'Layers'), nodes.limit); nodes.layers = el('div', {class: 'le-layers'}); layers.append(layersHeading, el('p', {class: 'le-help'}, 'Top items appear in front. Select an object to change its position, style or layer.'), nodes.layers);
       nodes.overflow = el('p', {class: 'le-overflow-warning', role: 'status', hidden: true});
-      canvasColumn.append(previewBar, nodes.frame, beneath, nodes.overflow, el('p', {class: 'le-keyboard-help'}, 'Drag to move · Handles to resize · Arrow keys: 1 px · Shift + arrows: 10 px · Ctrl + Z: undo'), layers);
+      canvasColumn.append(previewBar, snapToolbar, nodes.frame, beneath, nodes.overflow, el('p', {class: 'le-keyboard-help'}, 'Drag to move · Snap can be toggled above · Handles to resize · Arrow keys: 1 px · Shift + arrows: 10 px · Ctrl + Z: undo'), layers);
       nodes.inspector = el('aside', {class: 'le-inspector', 'aria-label': 'Selected object settings'}); workspace.append(canvasColumn, nodes.inspector);
       const filebar = el('div', {class: 'le-file-bar'}), fileActions = el('div', {class: 'le-file-actions'});
       fileActions.append(button('Export layouts', 'le-export', exportLayouts), button('Import layouts', 'le-import', () => { commitPending(); nodes.importInput.click(); }), button('Reset this screen', 'le-reset-template', resetTemplate));

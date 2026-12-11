@@ -25,7 +25,7 @@ function validateSender(event){
  if(!main||event.sender!==main.webContents||event.senderFrame!==main.webContents.mainFrame||url.origin!==local.origin||url.pathname!=='/')throw new Error('This action is available in the main ChurchKit window.');
 }
 function showOutput(){if(output&&!output.isDestroyed()){output.focus();return;}
- output=new BrowserWindow(options({width:1280,height:720,title:'ChurchKit · Audience output'}));guard(output);output.loadURL(local.origin+'/output');output.on('closed',()=>output=null);
+ output=new BrowserWindow(options({width:1280,height:720,transparent:true,backgroundColor:'#00000000',title:'ChurchKit · Audience output'}));guard(output);output.loadURL(local.origin+'/output');output.on('closed',()=>output=null);
  output.webContents.on('before-input-event',(e,input)=>{if(input.key==='F11'&&input.type==='keyDown'){output.setFullScreen(!output.isFullScreen());e.preventDefault();}if(input.key==='Escape')output.setFullScreen(false);});
 }
 function createLocalServer(){return createChurchKitServer({dataDir:path.join(app.getPath('appData'),'ChurchKit'),mediaDir:path.join(app.getPath('videos'),'ChurchKit'),toolsDir:app.isPackaged?path.join(process.resourcesPath,'tools'):path.join(__dirname,'..','tools'),chromeSpeechLauncher});}
@@ -74,7 +74,7 @@ app.whenReady().then(async()=>{
    const pages=Layouts.pageCount(snapshot,snapshot.layout);let files=[];
    if(pages===1){const picked=await dialog.showSaveDialog(main,{title:'Export audience slide',defaultPath:'ChurchKit-'+(snapshot.mode==='scripture'?'scripture':'results')+'.png',filters:[{name:'PNG slide',extensions:['png']}]});if(picked.canceled)return {cancelled:true};files=[picked.filePath];}
    else{const picked=await dialog.showOpenDialog(main,{title:'Choose a folder for '+pages+' result slides',properties:['openDirectory','createDirectory']});if(picked.canceled)return {cancelled:true};const dir=path.join(picked.filePaths[0],'ChurchKit-results-'+Date.now());fs.mkdirSync(dir);files=Array.from({length:pages},(_,i)=>path.join(dir,'Results-'+String(i+1).padStart(2,'0')+'.png'));}
-   const capture=new BrowserWindow(options({show:false,width:1920,height:1080,useContentSize:true}));
+   const capture=new BrowserWindow(options({show:false,width:1920,height:1080,useContentSize:true,transparent:true,backgroundColor:'#00000000'}));
    try{await capture.loadURL(local.origin+'/output?export=1');await capture.webContents.executeJavaScript('Promise.race([window.ChurchKitOutputReady,new Promise((_,reject)=>setTimeout(()=>reject(new Error("Output did not load in time.")),10000))])');for(let i=0;i<pages;i++){await capture.webContents.executeJavaScript('window.ChurchKitRenderExport('+JSON.stringify(snapshot)+','+i+')');const image=await capture.webContents.capturePage();fs.writeFileSync(files[i],image.resize({width:1920,height:1080,quality:'best'}).toPNG());}return {file:pages===1?files[0]:path.dirname(files[0]),files};}finally{capture.destroy();}
   });
   ipcMain.handle('churchkit:print',async(event,html)=>{

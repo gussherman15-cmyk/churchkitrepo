@@ -186,7 +186,7 @@
       if (mode === 'blank') {
         root.style.backgroundColor = '#000000'; for (const record of objects.values()) disposeObject(record); objects.clear(); previous = current; return {...current};
       }
-      root.style.backgroundColor = safeColor(layout?.background, '#101214');
+      root.style.backgroundColor = layout?.background === 'transparent' ? 'transparent' : safeColor(layout?.background, '#101214');
       const values = Array.isArray(layout?.elements) ? layout.elements.slice(0, 40) : [], used = new Set(), rows = candidates(snapshot);
       for (let index = 0; index < values.length; index++) {
         const value = values[index]; if (!value || !['text', 'image', 'shape', 'bars'].includes(value.type) || typeof value.id !== 'string' || used.has(value.id)) continue;
