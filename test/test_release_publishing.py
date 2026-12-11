@@ -507,8 +507,12 @@ class SourceBindingTests(unittest.TestCase):
         self.write_source()
         missing = copy.deepcopy(self.inventory)
         missing["files"].pop("desktop/preload.cjs")
-        with self.assertRaisesRegex(RuntimeError, "file set"):
+        with self.assertRaisesRegex(RuntimeError, "missing: desktop/preload.cjs"):
             self.compare(missing)
+        unexpected = copy.deepcopy(self.inventory)
+        unexpected["files"]["public/unexpected.js"] = {"sha256": "0" * 64}
+        with self.assertRaisesRegex(RuntimeError, "unexpected: public/unexpected.js"):
+            self.compare(unexpected)
         full = copy.deepcopy(self.inventory)
         full["package"].pop("churchkitDistribution")
         with self.assertRaisesRegex(RuntimeError, "release kind"):

@@ -60,16 +60,8 @@
         ]
       },
       {
-        "from": "README.md",
-        "to": "README.md"
-      },
-      {
         "from": "build/icon.ico",
         "to": "icon.ico"
-      },
-      {
-        "from": "LICENSE",
-        "to": "LICENSE"
       }
     ],
     "win": {

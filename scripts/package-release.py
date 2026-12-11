@@ -219,8 +219,14 @@ def compare_source_inventory(inventory: dict, archive_file: Path, version: str) 
             validate_application_payload(inventory)
             expected = {name[len(prefix):] for name in archive.namelist() if name.startswith(prefix)
                         and not name.endswith("/") and application_payload_path(name[len(prefix):])}
-            if set(inventory["files"]) != expected:
-                raise RuntimeError("The application-update payload file set differs from its complete application source.")
+            actual = set(inventory["files"])
+            if actual != expected:
+                details = []
+                if expected - actual:
+                    details.append("missing: " + ", ".join(sorted(expected - actual)))
+                if actual - expected:
+                    details.append("unexpected: " + ", ".join(sorted(actual - expected)))
+                raise RuntimeError("The application-update payload file set differs from its complete application source (" + "; ".join(details) + ").")
         for required in ["name", "version", "main", "license", "churchkitUpdate"]:
             if required not in packaged or packaged[required] != source_package.get(required):
                 raise RuntimeError("The signed package metadata differs from its corresponding source: " + required)
