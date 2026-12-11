@@ -201,13 +201,51 @@ def package_assets(arguments: argparse.Namespace) -> dict:
     return release_manifest
 
 
-def github_json(endpoint: str, *, missing_ok: bool = False) -> dict | None:
+def github_json(endpoint: str, *, missing_ok: bool = False) -> dict | list | None:
     result = run(["gh", "api", endpoint], check=False)
     if result.returncode:
         if missing_ok and "HTTP 404" in result.stderr:
             return None
         raise RuntimeError(result.stderr.strip() or "The GitHub API request failed.")
     return json.loads(result.stdout)
+
+
+def find_release(repository: str, tag: str, *, missing_ok: bool = False) -> dict | None:
+    def checked(value: dict, release_id: int | None = None) -> dict:
+        if not isinstance(value, dict) or value.get("tag_name") != tag or type(value.get("id")) is not int or value["id"] < 1 or type(value.get("draft")) is not bool:
+            raise RuntimeError("GitHub returned an invalid release identity.")
+        if release_id is not None and value["id"] != release_id:
+            raise RuntimeError("The release identity changed during lookup.")
+        return value
+
+    published = github_json(f"repos/{repository}/releases/tags/{tag}", missing_ok=True)
+    if published is not None:
+        return checked(published)
+
+    # GitHub's tag endpoint returns published releases. Authenticated callers
+    # with push access can discover drafts through the paginated collection.
+    release_id = None
+    for page in range(1, 101):
+        releases = github_json(f"repos/{repository}/releases?per_page=100&page={page}")
+        if not isinstance(releases, list):
+            raise RuntimeError("GitHub returned an invalid release list.")
+        for candidate in releases:
+            if isinstance(candidate, dict) and candidate.get("tag_name") == tag:
+                candidate = checked(candidate)
+                if release_id is not None and release_id != candidate["id"]:
+                    raise RuntimeError("More than one release has this tag; review the drafts before retrying.")
+                release_id = candidate["id"]
+        if len(releases) < 100:
+            break
+    else:
+        raise RuntimeError("The release lookup exceeded 100 pages; publication was stopped.")
+    if release_id is None:
+        if missing_ok:
+            return None
+        raise RuntimeError("The expected release was not found after upload.")
+    # Read by the API's actual numeric ID so post-upload asset validation uses
+    # a fresh response, including a concurrent change from draft to published.
+    return checked(github_json(f"repos/{repository}/releases/{release_id}"), release_id)
 
 
 def require_remote_tag(repository: str, tag: str, commit: str, allow_create: bool) -> None:
@@ -269,7 +307,7 @@ def publish_assets(arguments: argparse.Namespace) -> dict:
     if not notes.is_file() or not notes.read_text(encoding="utf-8").strip():
         raise RuntimeError("Release notes are required before publication.")
     require_remote_tag(repository, tag, commit, arguments.allow_create_tag)
-    existing = github_json(f"repos/{repository}/releases/tags/{tag}", missing_ok=True)
+    existing = find_release(repository, tag, missing_ok=True)
     if existing and not existing["draft"]:
         # Published releases are immutable to this script, including retries.
         required = set(names + extra_names)
@@ -301,7 +339,7 @@ def publish_assets(arguments: argparse.Namespace) -> dict:
     for name in names + extra_names:
         print("Uploading draft asset: " + name, flush=True)
         run(["gh", "release", "upload", tag, str(directory / name), "--repo", repository, "--clobber"])
-    uploaded = github_json(f"repos/{repository}/releases/tags/{tag}")
+    uploaded = find_release(repository, tag)
     if not uploaded["draft"]:
         raise RuntimeError("The release was published by another process during upload; refusing further changes.")
     check_remote_assets(uploaded, descriptors)

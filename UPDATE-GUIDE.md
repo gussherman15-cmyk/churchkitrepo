@@ -1,13 +1,17 @@
 # ChurchKit updates
 
 Release source: **https://github.com/gussherman15-cmyk/churchkitrepo**  
+Current release: **0.4.1**, Windows x64
+
 First updater-enabled release: **0.4.0**, Windows x64
 
 ## Install this update once
 
-If you already use the supplied **0.3.0 Windows folder**, use `ChurchKit-0.4.0-Upgrade-from-0.3.0.zip`. Close ChurchKit, extract the upgrade, make a backup copy of the existing `resources/app.asar`, and copy the upgrade's three `resources` files into the existing application's `resources` folder. Reopen the same `ChurchKit.exe`. The included `UPGRADE-INSTRUCTIONS.txt` gives the complete steps and the way to undo this initial migration.
+If you already use the supplied **0.3.0 Windows folder**, use `ChurchKit-0.4.1-Upgrade-from-0.3.0.zip`. Close ChurchKit, extract the upgrade, make a backup copy of the existing `resources/app.asar`, and copy the upgrade's three `resources` files into the existing application's `resources` folder. Reopen the same `ChurchKit.exe`. The included `UPGRADE-INSTRUCTIONS.txt` gives the complete steps and the way to undo this initial migration.
 
-For a new computer or an older 0.1.0/0.2.0 portable version, extract the full `ChurchKit-0.4.0-Windows.zip` and open its executable. Keep all supplied files together.
+For a new computer or an older 0.1.0/0.2.0 portable version, extract the full `ChurchKit-0.4.1-Windows.zip` and open its executable. Keep all supplied files together.
+
+If **0.4.0** is already installed, use **Settings → Updates** to download and install **0.4.1**. The updater is already present, so the manual three-file migration is unnecessary.
 
 Your election/settings folder, VerseCue browser profile and downloaded media are retained. The runtime and media tools are reused by routine updates. No end-user Node.js or Python installation is needed.
 
@@ -59,16 +63,16 @@ Open **Actions → Release ChurchKit → Run workflow** and choose `main`. The w
 
 The release is prepared as a draft. Files are uploaded and verified before it is published. Missing/wrong signing keys, failing tests, packaging errors or a mismatched tag stop publication. A retry can finish an unpublished draft; it must not replace files in an already published release.
 
-Once the first **v0.4.0** release is published, it becomes the configured public release source. An installed 0.4.0 app should correctly report that it is current. You do not need to publish a fake newer version to test the real release channel.
+Once **v0.4.1** is published, an installed **0.4.0** app should discover **0.4.1** as available. An installed **0.4.1** app should report that it is current. Existing version tags stay attached to their original source commits.
 
 ## Publish the next routine update
 
-For example, to publish **0.4.1**:
+For example, to publish the next patch, **0.4.2**:
 
-1. Make the code changes. Update `package.json` and `package-lock.json` to `0.4.1` (`npm version 0.4.1 --no-git-tag-version` does both).
-2. Increase `package.json` → `churchkitUpdate.releaseSequence` from `4000` to `4001` or another strictly greater number. Every published release needs a greater sequence and a greater version.
-3. Add `release-notes/0.4.1.md` describing the user-visible changes. Keep saved data compatible with the preceding release.
-4. Commit and push to `main`, then run **Release ChurchKit** from the Actions page. Alternatively, push the matching `v0.4.1` tag; that triggers the same workflow.
+1. Make the code changes. Update `package.json` and `package-lock.json` to `0.4.2` (`npm version 0.4.2 --no-git-tag-version` does both).
+2. Increase `package.json` → `churchkitUpdate.releaseSequence` from `4001` to `4002` or another strictly greater number. Every published release needs a greater sequence and a greater version.
+3. Add `release-notes/0.4.2.md` describing the user-visible changes. Keep saved data compatible with the preceding release.
+4. Commit and push to `main`, then run **Release ChurchKit** from the Actions page. Alternatively, push the matching `v0.4.2` tag; that triggers the same workflow.
 5. After the workflow publishes successfully, open ChurchKit and click **Check for updates**. Download, review and install it on a rehearsal computer before a service.
 
 The ordinary user downloads only the small application asset. The full Windows ZIP remains available for a new installation or runtime upgrade. The package size may grow as the application gains features; the runtime is kept separate so routine downloads do not include it.
@@ -108,8 +112,8 @@ node scripts/fetch-windows-tools.cjs
 npm test
 $env:CHURCHKIT_UPDATE_SIGNING_KEY = 'C:\private\ChurchKit-Release-Signing-Key.pem'
 npm run build:win
-npm run build:update -- --notes release-notes/0.4.0.md
-python scripts/package-release.py package --tag v0.4.0 --notes release-notes/0.4.0.md
+npm run build:update -- --notes release-notes/0.4.1.md
+python scripts/package-release.py package --tag v0.4.1 --notes release-notes/0.4.1.md
 ```
 
 The package command writes release assets to `dist/release`. Use the actual version and its notes file for later releases. The normal updater build refuses to sign with a key that does not match the public trust file. The private key is read for signing and is not copied into an artifact.

@@ -1,10 +1,16 @@
 # ChurchKit for Windows
 
-**Version 0.4.0 · development preview · Windows 10/11, x64**
+**Version 0.4.1 · development preview · Windows 10/11, x64**
 
 ChurchKit brings VerseCue, the AGM election controller and a YouTube media downloader into one Windows desktop workspace. The supplied VerseCue engine and embedded Bible data are retained. VoteCue now runs directly inside the shared interface, with a straightforward candidate form, automatic saving and deliberate publication to the audience.
 
-## What changed in 0.4.0
+## What changed in 0.4.1
+
+This patch improves Windows packaging and GitHub release publication. It fixes nested archive paths, waits for completed archive writes, preserves Windows line endings in signed release notes, and makes verified build-time tool downloads more resilient. The application interface, runtime generation and saved-data format are unchanged.
+
+If you already have **0.4.0**, open **Settings → Updates**, check for updates, download **0.4.1**, then choose **Install and restart** when ready. The one-time 0.3.0 upgrade and full download below also install 0.4.1.
+
+## Update system introduced in 0.4.0
 
 **Small updates are now built into Settings.** ChurchKit checks the public GitHub Releases at [gussherman15-cmyk/churchkitrepo](https://github.com/gussherman15-cmyk/churchkitrepo). Routine application updates contain only the application code and interface, keeping the existing Electron runtime and media tools. The initial small application update is approximately 3 MB; the complete Windows download is approximately 309 MB.
 
@@ -18,19 +24,19 @@ ChurchKit brings VerseCue, the AGM election controller and a YouTube media downl
 
 ### One-time upgrade from 0.3.0
 
-Use **ChurchKit-0.4.0-Upgrade-from-0.3.0.zip** to avoid downloading the whole application again.
+Use **ChurchKit-0.4.1-Upgrade-from-0.3.0.zip** to avoid downloading the whole application again.
 
 1. Close ChurchKit completely. Extract the small upgrade ZIP into a separate folder.
 2. Open the existing folder containing `ChurchKit.exe`, then open its `resources` folder.
 3. Make a backup copy of the existing `app.asar` as `app-0.3.0-backup.asar`.
 4. Copy the three files from the upgrade's `resources` folder into the existing `resources` folder. Allow `app.asar` to be replaced. Keep the existing `tools` folder and all other files.
-5. Run the existing `ChurchKit.exe`. Open **Settings → Updates** and check that the current version is **0.4.0**.
+5. Run the existing `ChurchKit.exe`. Open **Settings → Updates** and check that the current version is **0.4.1**.
 
 After this one-time change, future routine updates are installed from inside ChurchKit. This upgrade is specific to the supplied 0.3.0 Windows x64 folder release. If the initial upgrade cannot start, close ChurchKit, replace the new `app.asar` with your saved `app-0.3.0-backup.asar`, and reopen it. This first migration does not rely on the in-app recovery system already being installed.
 
 ### New installation, or upgrade from 0.1.0/0.2.0
 
-1. Extract **all** of **ChurchKit-0.4.0-Windows.zip** into a permanent folder, such as `Documents\ChurchKit`.
+1. Extract **all** of **ChurchKit-0.4.1-Windows.zip** into a permanent folder, such as `Documents\ChurchKit`.
 2. Open that folder and run **ChurchKit.exe**. Keep the executable, `resources`, `locales`, DLLs and other supplied files together. Create a shortcut to this executable for subsequent launches.
 3. Open **Settings** to name the workspace, then use the applications in the left sidebar.
 
@@ -163,7 +169,7 @@ npm run check
 npm start
 $env:CHURCHKIT_UPDATE_SIGNING_KEY = 'C:\private\ChurchKit-Release-Signing-Key.pem'
 npm run build:win
-npm run build:update -- --notes release-notes/0.4.0.md
+npm run build:update -- --notes release-notes/0.4.1.md
 ```
 
 `fetch-windows-tools.cjs` downloads the manifest's exact official upstream releases, verifies the archive SHA-256, extracts only the listed executables and verifies each extracted file. The default Windows build produces a ready-to-run application folder at `dist/win-unpacked`; open `ChurchKit.exe` in that folder. Build commands run the source syntax gate, package the application, create the fixed bootstrap and signed base, then validate both archives and their compatibility. The private signing key must match `updater/trust.json`; keep it outside the repository. You can repeat the packaged check with `npm run check:package`. To create a conventional per-user installer on a Windows development machine, run `npm run build:win:installer`. This release distributes the application folder in a ZIP; the installer target has not been executed on native Windows during this development session. Building and changing the source requires reviewing the licenses of any redistributed dependencies.
