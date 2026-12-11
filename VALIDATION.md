@@ -1,3 +1,23 @@
+# ChurchKit 0.6.0 change validation
+
+Date: 11 December 2026. Status: changes prepared; no 0.6.0 binary release published.
+
+- **185 Node tests passed** with zero failures, skips or cancellations in the development environment. New cases cover installed-Bible validation/migration/index rollback, Unicode aliases/text search, additional Chrome locale propagation, permission enforcement and update-source migration. Follow-up regressions verify that importing an abbreviation such as German `Pr` cannot change an English Proverbs reference, and that ambiguous imported names resolve within the selected language.
+- **8 source-archive regression tests passed** (`python scripts/test-source-release.py`), including exact-commit inventories, exclusion of secrets/binaries/history, altered/missing source rejection, component identity and build material checks.
+- **24 release publication/source-binding tests passed** (`python test/test_release_publishing.py`). They cover public destinations, distinct source/release commits, actual signed-ASAR source matching, full ZIP tool inventories, matching source hashes, immutable tags, no-clobber retries and concurrent publication detection. Newly uploaded assets are downloaded and hashed when GitHub omits a digest; a corrupted upload remains a draft.
+- **12 real-browser smoke checks passed** in an isolated profile, with zero console/page errors, microphone requests or external network requests. The UI checks cover English-only defaults; Spanish import, preview, activation, aliases, phrase search, export, reload and removal; preservation of an existing Romanian import; and exact preset/custom Chrome locale persistence without a matching Bible.
+- Source syntax check passed: **34 JavaScript files, 4 inline scripts and 3 embedded workers**. `git diff --check` passed.
+- The 14-candidate display follow-up passed **37 targeted Node tests** across screen layouts, the server and VoteCue, plus the source syntax check. The default page holds 14 candidates; a fifteenth starts another page.
+- **Five focused browser checks passed** for the larger display: seven candidates per column at 1920 × 1080 and 1280 × 720 with contained names, counts, roles and tracks; candidate 14's live vote/bar update; PNG export-helper pagination of 15 candidates into 14 + 1; and editor limits, saved-size preservation, saving and reloading 14. No page or console errors occurred. These used isolated temporary data and the real application files in Chromium.
+
+`.github/workflows/validate.yml` runs the syntax check, application/updater tests and both Python suites on Windows for pull requests and main-branch changes. It uses no production signing key or publishing credential and performs no release publication. The Windows suite has one deliberate skip for a filesystem-link check; a successful run is separate evidence from native GUI, microphone or ProPresenter testing.
+
+Source preparation correctly reports missing complete source bundles for the existing Gyan FFmpeg/FFprobe and yt-dlp binaries. Publication requires those materials and verifies the source archive against actual signed app files and packaged tool identities. This status is not a finding that the missing corresponding-source materials have been obtained.
+
+The evidence below records the earlier 0.5.0 release checks and remains useful for the unchanged Windows runtime.
+
+---
+
 # ChurchKit 0.5.0 release validation
 
 Date: 11 December 2026. Target: Windows x64. Delivery: full application folder ZIP, one-time 0.3.0 migration ZIP and signed small application update.

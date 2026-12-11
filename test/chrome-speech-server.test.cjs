@@ -6,6 +6,7 @@ const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
 const {createChurchKitServer}=require('../server/index.cjs');
+const {ChromeSpeechHelper}=require('../public/speech-helper.js');
 
 async function fixture(t,options={}){
  const dataDir=fs.mkdtempSync(path.join(os.tmpdir(),'churchkit-speech-'));
@@ -61,6 +62,46 @@ test('Chrome speech separates the operator and helper capabilities, and opens se
  assert.doesNotThrow(()=>f.app.assertCanUpdate());
  assert.equal((await f.request('/api/chrome-speech/start',{method:'POST',operator:true,headers:{Origin:'https://example.com'},data:{language:'en-US',localOnly:false}})).status,403);
  assert.equal((await f.request('/api/chrome-speech/start',{method:'POST',operator:true,data:{language:'en-US',localOnly:true}})).status,400);
+});
+
+test('selected and custom locales travel through the real bridge and helper to recognition and back',async t=>{
+ const f=await fixture(t),commands=await f.stream('/api/chrome-speech/helper/commands','helper');
+ const catalog=await f.request('/speech-languages.js');assert.equal(catalog.status,200);assert.match(catalog.text,/ChurchKitSpeechLanguages/);
+ const recognizers=[],tracks=[];
+ class Recognition {
+  constructor(){recognizers.push(this);this.processLocally=true;}
+  start(track){this.track=track;this.onstart?.();}
+  stop(){this.onend?.();}
+  abort(){this.onend?.();}
+  result(value){this.onresult({resultIndex:0,results:[Object.assign([{transcript:value}],{isFinal:true})]});}
+ }
+ const client=new ChromeSpeechHelper({window:{setTimeout,clearTimeout,addEventListener(){}},navigator:{mediaDevices:{
+  getUserMedia:async()=>{const track={kind:'audio',readyState:'live',addEventListener(){},stop(){this.readyState='ended';}};tracks.push(track);return {getAudioTracks:()=>[track],getTracks:()=>[track]};},enumerateDevices:async()=>[]
+ }},Recognition,token:f.token,fetch:async(route,init)=>{
+  const response=await f.request(route,{method:'POST',data:JSON.parse(init.body),helper:true});
+  return {ok:response.status===200,status:response.status,json:async()=>response.json};
+ }});
+ client.connected=true;client.permission='granted';
+ for(const [requested,locale,words] of [['FR-fr','fr-FR','Dieu est amour.'],['ar-EG','ar-EG','الله محبة'],['ja-JP','ja-JP','神は愛です。'],['fr-CA','fr-CA','Bonjour à tous.']]){
+  const id=await f.start(requested),command=await commands.wait(value=>value.type==='start'&&value.sessionId===id);
+  assert.equal(command.language,locale);
+  const operator=await f.stream('/api/chrome-speech/events?sessionId='+id,'operator');
+  await client.handleCommand(command);const session=client.current;await session.capturePromise;await client.delivery;
+  const recognition=recognizers.at(-1);assert.equal(recognition.lang,locale);assert.equal(recognition.processLocally,false);
+  recognition.result(words);await client.delivery;
+  const transcript=await operator.wait(value=>value.type==='final');assert.equal(transcript.language,locale);assert.equal(transcript.text,words);
+  await client.finish(session);await operator.wait(value=>value.type==='end');assert.equal(f.app.speech.recording,false);
+ }
+ assert.ok(tracks.every(track=>track.readyState==='ended'));
+});
+
+test('invalid locale inputs are rejected before Chrome is opened',async t=>{
+ const f=await fixture(t);
+ for(const language of [undefined,null,{},'auto','und','English','en_US','fr-FR\n','<script>','a'.repeat(64),'en-US-x-private']){
+  const response=await f.request('/api/chrome-speech/start',{method:'POST',operator:true,data:{language,localOnly:false}});
+  assert.equal(response.status,400,JSON.stringify(language));assert.match(response.json.error,/valid language locale/);
+ }
+ assert.equal(f.calls.length,0);assert.equal(f.app.speech.recording,false);
 });
 
 test('Chrome speech replays ordered events, deduplicates helper retries and flushes final text before end',async t=>{

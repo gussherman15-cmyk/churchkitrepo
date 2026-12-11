@@ -47,7 +47,7 @@
     if (usesChromeHelper() && state?.speechProvider === 'chrome') {
       state.nativeEngineReady = chromeSpeechSupported();
       state.speechModelState = state.nativeEngineReady ? 'ready' : 'unsupported';
-      state.availableSpeechLanguages = ['en', 'ro'];
+      state.availableSpeechLanguages = [...new Set(window.ChurchKitSpeechLanguages.locales.map(locale => locale.language))];
       window.dispatchEvent(new CustomEvent('versecue:engine'));
     }
     renderChromeTools();
@@ -157,7 +157,8 @@
     }
     async start({localOnly = false, language = 'en-US'} = {}) {
       if (this.destroyed || this.ended) throw new Error('Chrome speech was closed. Start a new recording.');
-      if (localOnly !== false || !['en-US', 'ro-RO'].includes(language)) throw new Error('Choose online Chrome speech in English or Romanian.');
+      language = window.ChurchKitSpeechLanguages.normalizeLocale(language);
+      if (localOnly !== false || !language) throw new Error('Choose online Chrome speech and a valid language locale, such as en-US or fr-FR.');
       if (this.wanted) return this.starting || true;
       this.language = language; this.wanted = true; remoteSpeech.add(this); speechUIError = '';
       this.status('starting', 'Opening Google Chrome. Allow its microphone if asked.');

@@ -1,6 +1,6 @@
 {
   "name": "churchkit",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "ChurchKit Windows desktop: VerseCue, VoteCue, MediaCue and ProPresenter",
   "private": true,
   "main": "desktop/main.cjs",
@@ -45,7 +45,11 @@
       "THIRD-PARTY-NOTICES.md",
       "updater/**",
       "UPDATE-GUIDE.md",
-      "VALIDATION.md"
+      "VALIDATION.md",
+      "LICENSE",
+      "LICENSING.md",
+      "CORRESPONDING-SOURCE.md",
+      "BUILDING-FROM-SOURCE.md"
     ],
     "extraResources": [
       {
@@ -62,6 +66,10 @@
       {
         "from": "build/icon.ico",
         "to": "icon.ico"
+      },
+      {
+        "from": "LICENSE",
+        "to": "LICENSE"
       }
     ],
     "win": {
@@ -89,6 +97,10 @@
     "baseRuntimeId": "churchkit-win-x64-e45.7.0-b1",
     "bootstrapApi": 1,
     "dataSchemaVersion": 1,
-    "releaseSequence": 5000
+    "releaseSequence": 6000
+  },
+  "license": "GPL-3.0-or-later",
+  "churchkitDistribution": {
+    "releaseKind": "application-update"
   }
 }

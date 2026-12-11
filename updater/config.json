@@ -8,5 +8,6 @@
   "electronVersion": "45.7.0",
   "keyId": "churchkit-2026-01",
   "repository": "gussherman15-cmyk/churchkitrepo",
-  "channel": "stable"
+  "channel": "stable",
+  "previousRepositories": []
 }

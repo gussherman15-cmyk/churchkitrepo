@@ -403,7 +403,7 @@
       const grid = el('div', {class: 'le-field-grid'}); bars.append(grid);
       numberField('Text size (px)', item.fontSize, 12, 96, value => { item.fontSize = value; }, grid, {id: 'le-bars-size'});
       selectField('Columns', item.columns, [['1', 'One'], ['2', 'Two']], value => { item.columns = Number(value); }, grid, 'le-columns');
-      numberField('Candidates per page', item.pageSize, 1, 12, value => { item.pageSize = value; }, bars, {integer: true, id: 'le-page-size'});
+      numberField('Candidates per page', item.pageSize, 1, model.MAX_CANDIDATES_PER_PAGE, value => { item.pageSize = value; }, bars, {integer: true, id: 'le-page-size'});
       checkbox('Show percentages', item.showPercent, value => { selected().showPercent = value; }, bars, 'le-show-percent');
       checkbox('Show candidate roles', item.showRoles, value => { selected().showRoles = value; }, bars, 'le-show-roles');
       const colors = section('Bar colours');
@@ -446,7 +446,7 @@
       let item = {id, type, x: 240 + offset, y: 240 + offset, width: 960, height: 140, opacity: 1, hidden: false};
       if (type === 'text') item = {...item, text: binding ? '' : 'Your text', ...(binding ? {binding} : {}), fontFamily: 'Segoe UI', fontSize: 56, fontWeight: '600', color: '#f0f2f4', align: 'left', verticalAlign: 'middle', ...(binding === 'verse' ? {height: 420, fontSize: 60} : {})};
       if (type === 'shape') item = {...item, width: 600, height: 260, fill: '#b8d3a6', radius: 0};
-      if (type === 'bars') item = {...item, x: 96, y: 340, width: 1728, height: 560, fontFamily: 'Segoe UI', fontSize: 30, color: '#f0f2f4', countColor: '#f0f2f4', mutedColor: '#b5bdc7', barColor: '#738b6b', reachedColor: '#b8d3a6', trackColor: '#2a3034', columns: 2, pageSize: 12, showPercent: true, showRoles: true};
+      if (type === 'bars') item = {...item, x: 96, y: 340, width: 1728, height: 560, fontFamily: 'Segoe UI', fontSize: 30, color: '#f0f2f4', countColor: '#f0f2f4', mutedColor: '#b5bdc7', barColor: '#738b6b', reachedColor: '#b8d3a6', trackColor: '#2a3034', columns: 2, pageSize: model.MAX_CANDIDATES_PER_PAGE, showPercent: true, showRoles: true};
       mutate('Add ' + type, current => { current.elements.push(item); selectedId = id; });
       nodes.frame.focus({preventScroll: true});
     }

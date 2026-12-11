@@ -17,7 +17,11 @@ function createDesktopUpdates({context=null,settingsFile,downloadDir,pickFile,pr
   schedule=setTimeout,unschedule=clearTimeout}={}) {
   const manager=context?.manager;
   let busy=false,ready=false,disposed=false,timer=null,release=null;
-  let prefs={repository:parseRepository(config.repository),autoCheck:true,lastCheckedAt:0,lastResult:null,pendingAction:null};
+  const defaultRepository=parseRepository(config.repository);
+  // Migration instructions are part of the signed app, never downloaded from
+  // the release feed. Custom sources and an explicitly disabled source survive.
+  const previousRepositories=Array.isArray(config.previousRepositories)?config.previousRepositories.map(parseRepository).filter(Boolean):[];
+  let prefs={repository:defaultRepository,autoCheck:true,lastCheckedAt:0,lastResult:null,pendingAction:null};
   let preferenceWarning='';
   try {
     if(settingsFile&&fs.existsSync(settingsFile)) {
@@ -27,6 +31,11 @@ function createDesktopUpdates({context=null,settingsFile,downloadDir,pickFile,pr
         lastCheckedAt:Number.isFinite(saved.lastCheckedAt)&&saved.lastCheckedAt>=0&&saved.lastCheckedAt<=now()+CHECK_INTERVAL?saved.lastCheckedAt:0,
         lastResult:saved.lastResult&&typeof saved.lastResult.message==='string'?saved.lastResult:null,
         pendingAction:['installed','rolledBack'].includes(saved.pendingAction?.action)?saved.pendingAction:null};
+      if(defaultRepository&&prefs.repository&&prefs.repository.toLowerCase()!==defaultRepository.toLowerCase()&&previousRepositories.some(value=>value.toLowerCase()===prefs.repository.toLowerCase())) {
+        const migrated={...prefs,repository:defaultRepository,lastCheckedAt:0};
+        writeJSON(settingsFile,{schema:1,...migrated});prefs=migrated;
+        preferenceWarning='The publisher moved updates to '+defaultRepository+'. Your automatic-check preference has been kept.';
+      }
     }
   }catch {preferenceWarning='The saved update preferences could not be read. The default release source is in use.';}
   let online={status:prefs.repository?'idle':'not-configured',lastChecked:prefs.lastCheckedAt?new Date(prefs.lastCheckedAt).toISOString():null};

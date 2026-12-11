@@ -7,6 +7,7 @@ const html = fs.readFileSync(require.resolve('../public/modules/versecue.html'),
 const autoStart = html.indexOf('/* Chrome has one recognition locale.');
 const autoSource = html.slice(autoStart, html.indexOf('</script>', autoStart));
 const source = fs.readFileSync(require.resolve('../public/modules/versecue-bridge.js'), 'utf8');
+const localeSource = fs.readFileSync(require.resolve('../public/speech-languages.js'), 'utf8');
 
 function fixture(options = {}) {
   const requests = [], sources = [], timers = new Map(), callbacks = [], origin = 'http://127.0.0.1:47821';
@@ -40,7 +41,7 @@ function fixture(options = {}) {
     console, CustomEvent: class {constructor(type) {this.type = type;}},
     setTimeout: (fn, ms) => { const id = ++timerId; timers.set(id, {fn, ms}); return id; },
     clearTimeout: id => timers.delete(id), setInterval() {}, clearInterval() {}};
-  vm.createContext(context); vm.runInContext(autoSource, context);
+  vm.createContext(context); vm.runInContext(localeSource, context); vm.runInContext(autoSource, context);
   const originalAuto = fakeWindow.AutoChromeSpeech, originalChrome = fakeWindow.ChromeSpeech, originalNative = fakeWindow.NativeSpeech;
   vm.runInContext(source, context); fakeWindow.ChurchKitVerseBridge.installTransport();
   const make = () => new fakeWindow.AutoChromeSpeech(Object.fromEntries(['onInterim', 'onFinal', 'onGap', 'onStatus', 'onError', 'onLanguage'].map(name => [name, (...args) => callbacks.push({name, args})])));
@@ -77,6 +78,25 @@ test('replayed sequence numbers do not duplicate transcript text and stop waits 
   stream.emit(5, 'end'); await stopped;
   assert.equal(f.callbacks.filter(value => value.name === 'onFinal').length, 2); assert.equal(stream.closed, true);
   assert.equal(f.window.ChurchKitVerseBridge.isSpeechBusy(), false);
+});
+
+test('fixed Chrome locales retain their dialect through the desktop adapter and transcript metadata', async () => {
+  for (const [requested, expected] of [['fr-FR', 'fr-FR'], ['ar-EG', 'ar-EG'], ['ja-JP', 'ja-JP'], ['fr-CA', 'fr-CA']]) {
+    const f = fixture(), speech = f.make();
+    await speech.start({language: requested, localOnly: false});
+    assert.equal(f.requests.find(value => value.route.endsWith('/start')).data.language, expected);
+    f.sources[0].emit(1, 'final', {text: 'A phrase in the selected language'});
+    const metadata = f.callbacks.find(value => value.name === 'onFinal').args[1];
+    assert.equal(metadata.recognitionLanguage, expected); assert.equal(metadata.language, expected); assert.equal(metadata.automatic, false);
+    assert.equal(f.microphoneRequests, 0);
+    speech.destroy();
+  }
+});
+
+test('a malformed Chrome locale fails before requesting a helper session', async () => {
+  const f = fixture();
+  await assert.rejects(f.make().start({language: 'fr_FR', localOnly: false}), /language|locale/i);
+  assert.equal(f.requests.some(value => value.route.endsWith('/start')), false);
 });
 
 test('fatal errors preserve an unfinished phrase once and end releases the recording resources', async () => {

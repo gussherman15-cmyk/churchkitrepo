@@ -225,9 +225,11 @@ function createChurchKitServer(options={}){
     }
     if(p==='/api/media/status'&&req.method==='GET')return json(res,await media.status({refresh:url.searchParams.get('refresh')==='1'}));
     if(p==='/api/media/jobs'&&req.method==='GET')return json(res,media.list());
-    if(p==='/api/media/inspect'&&req.method==='POST')return json(res,await media.inspect(await body(req)));
+    if(p==='/api/media/inspect'&&req.method==='POST'){
+     const b=await body(req);if(b.authorized!==true||b.authorization!=='youtube-permission-v1')throw new Error('Confirm YouTube authorisation and any required rights-holder permission before checking or downloading this video.');return json(res,await media.inspect(b));
+    }
     if(p==='/api/media/jobs'&&req.method==='POST'){
-     const b=await body(req);if(b.authorized!==true)throw new Error('Confirm permission to download this media.');return json(res,await media.enqueue(b),201);
+     const b=await body(req);if(b.authorized!==true||b.authorization!=='youtube-permission-v1')throw new Error('Confirm YouTube authorisation and any required rights-holder permission before checking or downloading this video.');return json(res,await media.enqueue(b),201);
     }
     const cancel=p.match(/^\/api\/media\/jobs\/([a-zA-Z0-9-]+)\/cancel$/);
     if(cancel&&req.method==='POST'){await body(req);return json(res,await media.cancel(cancel[1]));}

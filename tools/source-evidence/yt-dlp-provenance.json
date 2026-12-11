@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "checkedDate": "2026-12-11",
+  "note": "Pinned upstream source/build evidence, not a complete corresponding-source delivery. Upstream files retain the yt-dlp project's Unlicense and any notices within the files; see tools/licenses/yt-dlp-LICENSE.txt.",
+  "files": [
+    {
+      "file": "tools/source-evidence/yt-dlp/default.txt",
+      "url": "https://github.com/yt-dlp/yt-dlp/blob/2026.12.06/bundle/requirements/default.txt",
+      "blobSha": "07124320bbe0129e9675bbf71ec29d92418627ee"
+    },
+    {
+      "file": "tools/source-evidence/yt-dlp/win-x64-pyinstaller.txt",
+      "url": "https://github.com/yt-dlp/yt-dlp/blob/2026.12.06/bundle/requirements/win-x64-pyinstaller.txt",
+      "blobSha": "e8fa8df50fc37d4599efa46edc9a71c52e6a9b7f"
+    },
+    {
+      "file": "tools/source-evidence/yt-dlp/pyinstaller.txt",
+      "url": "https://github.com/yt-dlp/yt-dlp/blob/2026.12.06/bundle/requirements/pyinstaller.txt",
+      "blobSha": "6ac7c1328234447fbae77c4bac9069eeb8408936"
+    },
+    {
+      "file": "tools/source-evidence/yt-dlp/build.txt",
+      "url": "https://github.com/yt-dlp/yt-dlp/blob/2026.12.06/bundle/requirements/build.txt",
+      "blobSha": "14ecf7dd40ef43d8eea15ea23d6dfacee25bc3a2"
+    },
+    {
+      "file": "tools/source-evidence/yt-dlp/curl-cffi.txt",
+      "url": "https://github.com/yt-dlp/yt-dlp/blob/2026.12.06/bundle/requirements/curl-cffi.txt",
+      "blobSha": "88d581fc0552bf922926f7d56057b0c5f09e0a78"
+    },
+    {
+      "file": "tools/source-evidence/yt-dlp/pip.txt",
+      "url": "https://github.com/yt-dlp/yt-dlp/blob/2026.12.06/bundle/requirements/pip.txt",
+      "blobSha": "efb2cde973f6b935bb69e3a5e15144b6e0fb52bc"
+    },
+    {
+      "file": "tools/source-evidence/yt-dlp/build.yml",
+      "url": "https://github.com/yt-dlp/yt-dlp/blob/2026.12.06/.github/workflows/build.yml",
+      "blobSha": "b57ea2923d13faa088881bc3785697e36f8bf9bd"
+    },
+    {
+      "file": "tools/source-evidence/yt-dlp/pyinstaller.py",
+      "url": "https://github.com/yt-dlp/yt-dlp/blob/2026.12.06/bundle/pyinstaller.py",
+      "blobSha": "bcd03c89570f8f2489b861cd552e7181bf6b0a7a"
+    }
+  ]
+}

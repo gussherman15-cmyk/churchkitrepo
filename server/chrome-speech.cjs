@@ -1,7 +1,7 @@
 'use strict';
 
 const {randomBytes,randomUUID,timingSafeEqual}=require('node:crypto');
-const LANGUAGES=new Set(['en-US','ro-RO']);
+const {normalizeLocale}=require('../public/speech-languages.js');
 const EVENT_TYPES=new Set(['status','interim','final','gap','error','end']);
 const STATES=new Set(['ready','waiting-permission','starting','listening','restarting','reconnecting','stopping','stopped','error']);
 function failure(message,statusCode=400){return Object.assign(new Error(message),{statusCode});}
@@ -48,9 +48,10 @@ function createChromeSpeechBridge({launcher=null,stopTimeout=3000,operatorTimeou
   if(closing)throw failure('ChurchKit is closing. Reopen it before starting speech.',503);
   if(active)throw failure('Stop the current Chrome recording before starting another.',409);
   if(cleanupError){await launcher.close();cleanupError=null;if(active)throw failure('A Chrome recording has already started.',409);if(closing)throw failure('ChurchKit is closing.',503);}
-  if(!LANGUAGES.has(input?.language)||input.localOnly!==false)throw failure('Choose online Chrome speech in English or Romanian.');
+  const language=normalizeLocale(input?.language);
+  if(!language||input?.localOnly!==false)throw failure('Choose online Chrome speech and a valid language locale, such as en-US or fr-FR.');
   if(!launcher)throw failure('Chrome speech requires Google Chrome in the Windows ChurchKit app.');
-  const session={id:randomUUID(),language:input.language,sequence:0,helperSequence:0,phase:'starting',ended:false,stopping:false,clients:new Set(),events:[],bytes:0,interim:'',stopTimer:null,operatorTimer:null,resolveEnd:null,end:null};
+  const session={id:randomUUID(),language,sequence:0,helperSequence:0,phase:'starting',ended:false,stopping:false,clients:new Set(),events:[],bytes:0,interim:'',stopTimer:null,operatorTimer:null,resolveEnd:null,end:null};
   session.end=new Promise(resolve=>session.resolveEnd=resolve);sessions.set(session.id,session);active=session;lastError=null;prune();
   emit(session,'status',{state:'starting',message:'Opening the Chrome speech helper…'});
   try{

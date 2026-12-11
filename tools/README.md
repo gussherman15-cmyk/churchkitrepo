@@ -9,7 +9,7 @@ This folder contains the media tools used by ChurchKit. No separate media-tool i
 | `ffmpeg.exe` | FFmpeg 9.1, Gyan essentials build | Merge video/audio and convert MP3 audio |
 | `ffprobe.exe` | FFmpeg 9.1, Gyan essentials build | Inspect streams during audio conversion |
 
-The source archives and executables were obtained directly from their upstream release locations on 11 December 2026. Their SHA-256 digests were checked against upstream release checksums before extraction. All four executables have Windows AMD64 PE headers. They were not executed in the Linux build environment; verification of the downloads is separate from Windows runtime testing.
+The executable distributions were obtained directly from their upstream release locations on 11 December 2026. Their SHA-256 digests were checked against upstream release checksums before extraction. All four executables have Windows AMD64 PE headers. They were not executed in the Linux build environment; verification of the downloads is separate from Windows runtime testing. This provenance statement does not mean that complete corresponding-source archives for the binaries were obtained.
 
 `manifest.json` records exact download URLs, source versions, upstream checksum URLs, archive digests, extracted-file digests, sizes, and verification status. `licenses/` preserves the upstream license texts, yt-dlp third-party notices, the FFmpeg build README, and release checksum documents.
 
@@ -27,6 +27,13 @@ The source archives and executables were obtained directly from their upstream r
 ## Licensing
 
 The tools remain independent upstream programs launched as child processes. They retain their original copyrights and licenses. Deno is MIT licensed; its dependencies retain their respective licenses. The official bundled yt-dlp Windows executable and the Gyan FFmpeg essentials static build include GPLv3 components; see the preserved upstream texts and third-party notices. Retain this folder's notices and consult the upstream distribution and source requirements before redistributing these binaries in another product.
+
+`source-manifest.json` identifies the exact binary hashes, available source/build
+evidence and remaining required materials. The FFmpeg and yt-dlp corresponding
+source sets are not yet complete. See `../CORRESPONDING-SOURCE.md` for the source
+bundle format and verification command. A checksum-verified binary, the GPL
+licence text, or a link to the main upstream project is not a substitute for
+the complete applicable source/build materials.
 
 ## Updating or replacing tools
 

@@ -1,14 +1,21 @@
 # Third-party components
 
-ChurchKit preserves the user's supplied VerseCue and AGM application sources as adapted modules. Original VerseCue embedded Bible data, runtime code, licenses, copyright notices and model information are retained in `public/modules/versecue.html`. No ownership or relicensing of the supplied components is asserted.
+ChurchKit's original application code, including the owner's VerseCue and
+AGM/VoteCue code and ChurchKit adaptations, is licensed under GPL-3.0-or-later.
+See `LICENSE` and `LICENSING.md`. This grant does not relicense third-party
+runtime code, Bible content, speech models or other separately licensed
+materials. Retain their copyright, attribution and licence notices, including
+the applicable notices embedded in `public/modules/versecue.html`.
 
 ## Desktop runtime
 
-Electron 45.7.0 is distributed with its upstream license and Chromium third-party notices included by Electron's Windows package. Source: https://github.com/electron/electron/tree/v45.7.0 . electron-builder 26.18.0 is a build-time tool; https://github.com/electron-userland/electron-builder . See their upstream licensing for each component.
+The existing Windows runtime uses Electron 45.7.0 with its upstream license and Chromium third-party notices included by Electron's Windows package. The 0.6.0 application-only update retains that installed runtime and distributes no new Electron runtime copy. Source: https://github.com/electron/electron/tree/v45.7.0 . electron-builder 26.18.0 is a build-time tool; https://github.com/electron-userland/electron-builder . See their upstream licensing for each component.
 
 ## Media engine
 
-The Windows application bundles these standalone tools outside `app.asar`:
+Existing Windows installations use these standalone tools outside `app.asar`.
+The 0.6.0 application-only update keeps the installed copies unchanged and does
+not include these executables in its release assets:
 
 - **yt-dlp 2026.12.06**, official Windows x64 executable. The official executable incorporates third-party code and is GPL-3.0-or-later as described by upstream, even though core source uses the Unlicense. Source: https://github.com/yt-dlp/yt-dlp/tree/2026.12.06 . Upstream distributions, checksums, license and third-party notices are recorded in `tools/manifest.json` and `tools/licenses/`.
 - **Deno 2.9.9**, MIT, with separately licensed third-party components. Source: https://github.com/denoland/deno/tree/v2.9.9 . Included license copies cover Deno and major third-party notices supplied upstream.
@@ -16,4 +23,22 @@ The Windows application bundles these standalone tools outside `app.asar`:
 
 Exact download URLs, versions, original archive SHA-256 hashes and installed-file hashes are retained in the manifest. The development source helper fetches those exact upstream releases and verifies them before installation. Those upstream projects are independent of ChurchKit.
 
-This preview is supplied with source for the ChurchKit integration. Review redistribution requirements, including corresponding source requirements for GPL components, before publishing a commercial or public release. Bundled executables must retain their upstream license notices.
+## Corresponding source
+
+`tools/source-manifest.json` records the source materials identified for the
+exact media-tool binaries and the items still needed. The current FFmpeg and
+yt-dlp source entries are incomplete; this notice does not certify their
+corresponding-source provision. Upstream source links and notices alone do not
+establish that all bundled dependency sources and build materials are supplied.
+
+Application source snapshots, build instructions and the release gate are
+described in `CORRESPONDING-SOURCE.md` and `BUILDING-FROM-SOURCE.md`. Binary
+distribution, whether free or paid, must satisfy each applicable licence.
+Preserve these notices and publish the matching required source assets beside
+the binary downloads. A GPL grant for ChurchKit does not remove those
+third-party obligations.
+
+For the application-only 0.6.0 release, the source inventory covers the
+application actually supplied; it does not mark the absent media binaries'
+incomplete source records as complete. A future full distribution including
+those binaries remains subject to their matching source/build requirements.

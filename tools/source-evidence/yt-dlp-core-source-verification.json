@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "checkedDate": "2026-12-11",
+  "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/yt-dlp.tar.gz",
+  "upstreamRelease": "https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.06",
+  "bytes": 6032978,
+  "sha256": "cab73de8438ec1e56bd7bc50d7924e56cce46a75927cd58c5ea9ca8ad0676e4f",
+  "digestSources": [
+    "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/SHA2-256SUMS",
+    "https://api.github.com/repos/yt-dlp/yt-dlp/releases/tags/2026.12.06"
+  ],
+  "method": "Downloaded the complete source tarball, verified its byte count and SHA-256 against upstream release metadata, and read the tar members without extracting or executing them.",
+  "entries": 1229,
+  "regularFiles": 1179,
+  "version": "2026.12.06",
+  "releaseGitHead": "7912b5ffb83f2ec6781f7945c295edd493522224",
+  "checkedFiles": [
+    {
+      "path": "yt-dlp/yt_dlp/version.py",
+      "bytes": 250,
+      "sha256": "036dcce62e8b8bd9b09b7e6bd30abc28e849157a9edb572481152a5b7bdefb9f"
+    },
+    {
+      "path": "yt-dlp/pyproject.toml",
+      "bytes": 12799,
+      "sha256": "d7af13ab3fd8417e21db6415a3e4e8c68f60c4cdbd857d557717610364955b20"
+    },
+    {
+      "path": "yt-dlp/LICENSE",
+      "bytes": 1211,
+      "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+    }
+  ],
+  "missingBuildPaths": [
+    "yt-dlp/.github/workflows/build.yml",
+    "yt-dlp/bundle/pyinstaller.py",
+    "yt-dlp/bundle/requirements/"
+  ],
+  "scope": "Core yt-dlp source only. It does not contain the complete source for the bundled Windows executable and its native dependencies. The separately preserved pinned build files are still required.",
+  "includedInRelease": false,
+  "storageNote": "This records a completed verification, not an attached release asset. Fetch the pinned URL and verify the recorded digest when assembling a complete source bundle."
+}

@@ -6,6 +6,7 @@
   <meta name="referrer" content="no-referrer">
   <title>ChurchKit · Chrome speech</title>
   <link rel="stylesheet" href="/speech-helper.css">
+  <script defer src="/speech-languages.js"></script>
   <script defer src="/speech-helper.js"></script>
 </head>
 <body>
@@ -19,7 +20,7 @@
       <p id="microphone-help" class="hint">Chrome shows microphone names after you allow access. Choose an input before starting.</p>
       <div class="buttons"><button id="start-microphone" type="button" disabled>Start microphone</button><button id="stop-microphone" class="secondary" type="button" disabled>Stop listening</button></div>
     </section>
-    <section class="preview"><h2>Latest words</h2><p id="transcript" aria-live="off">Your transcript will appear here and in ChurchKit.</p></section>
+    <section class="preview"><h2>Latest words</h2><p id="transcript" dir="auto" aria-live="off">Your transcript will appear here and in ChurchKit.</p></section>
     <footer><p>On first use, click <strong>Start microphone</strong> and allow Chrome to use your microphone. Chrome’s online speech service may send audio to Google and needs an internet connection.</p><p>Once listening, you can minimize this window. Keep it open while ChurchKit is recording. Stop in either window to release the microphone.</p><p id="recovery" class="recovery" hidden>Return to ChurchKit, open Chrome speech again, and start a new recording. If this window stays open, you can close it.</p></footer>
   </main>
 </body>
