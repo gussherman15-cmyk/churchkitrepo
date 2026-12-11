@@ -1,0 +1,13 @@
+node_modules/
+dist/
+*.log
+.env
+.env.*
+*.pem
+*.key
+release-private/
+tools/*.exe
+tools/*.dll
+tools/.downloads/
+tools/.cache/
+!tools/manifest.json

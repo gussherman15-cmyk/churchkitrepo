@@ -1,0 +1,31 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const VoteCue=require('../public/votecue.js');
+
+test('VoteCue imports original AGM sessions without new optional settings',()=>{
+ const session=VoteCue.validateSession({sessionTitle:'AGM',sessionType:'election',membersPresent:100,thresholdPct:67,candidates:[{id:1743,name:'Anna',role:'Board',votes:67}],motionVotes:{For:4,Against:2,Abstain:1},wholePapers:0,auditLog:[{time:'12:30:00',action:'Started'}]});
+ assert.equal(session.ballotNameSize,'auto');assert.equal(session.viewMode,'list');assert.equal(session.candidates[0].votes,67);assert.deepEqual(session.motionVotes,{For:4,Against:2,Abstain:1});assert.equal(session.auditLog[0].time,'12:30:00');
+});
+test('VoteCue normalizes unsafe and duplicate candidate identifiers without losing names',()=>{
+ const session=VoteCue.validateSession({candidates:[{id:'1);alert(1)',name:'First',votes:0},{id:7,name:'Second',votes:1},{id:7,name:'Third',votes:2}]});
+ assert.equal(new Set(session.candidates.map(c=>c.id)).size,3);assert.ok(session.candidates.every(c=>Number.isSafeInteger(c.id)&&c.id>0));assert.deepEqual(session.candidates.map(c=>c.name),['First','Second','Third']);
+});
+test('VoteCue rejects fractional, negative and invalid counts before restoration',()=>{
+ for(const votes of [-1,2.5,NaN,Infinity,true,'oops'])assert.throws(()=>VoteCue.validateSession({candidates:[{name:'Anna',votes}]}),/whole number/);
+ assert.throws(()=>VoteCue.validateSession({membersPresent:100,thresholdPct:0}),/threshold/);
+ assert.throws(()=>VoteCue.validateSession({membersPresent:100,thresholdPct:101}),/threshold/);
+});
+test('VoteCue calculates inclusive decimal percentage boundaries exactly',()=>{
+ assert.equal(VoteCue.thresholdFor(100,67),67);assert.equal(VoteCue.thresholdFor(250,64.4),161);assert.equal(VoteCue.thresholdFor(375,66.4),249);assert.equal(VoteCue.thresholdFor(101,67),68);assert.equal(VoteCue.thresholdFor(100,1e-7),1);
+});
+test('VoteCue print documents escape imported text and preserve custom ballot contents',()=>{
+ const session=VoteCue.validateSession({sessionTitle:'<img src=x onerror=alert(1)>',churchName:'Church & friends',candidates:[{id:1,name:'<script>bad()</script>',role:'A "quoted" role',votes:20}],membersPresent:30,ballotCustomTitle:'My ballot',ballotCustomInstructions:'Do <not> interpret HTML.',ballotCustomFooter:'Footer & note',ballotNameSize:'large'});
+ for(const kind of ['ballot','scrutineer','results']){const html=VoteCue.buildPrintDocument(kind,session);assert.ok(!html.includes('<script>bad()'));assert.ok(!html.includes('<img src=x'));assert.ok(html.includes('&lt;script&gt;bad()&lt;/script&gt;'));assert.ok(html.includes('Church &amp; friends'));}
+ const ballot=VoteCue.buildPrintDocument('ballot',session);assert.ok(ballot.includes('My ballot'));assert.ok(ballot.includes('Do &lt;not&gt; interpret HTML.'));assert.ok(ballot.includes('Footer &amp; note'));assert.ok(ballot.includes('font-size:22pt'));
+});
+test('VoteCue rejects external and mismatched logo sources',()=>{
+ assert.throws(()=>VoteCue.validateSession({logoDataUrl:'https://example.com/logo.png'}),/embedded/);
+ assert.throws(()=>VoteCue.validateSession({logoDataUrl:'data:image/png;base64,aGVsbG8='}),/match its image format/);
+ assert.throws(()=>VoteCue.validateSession({logoDataUrl:'data:image/svg+xml;base64,PHN2Zz4='}),/embedded/);
+});

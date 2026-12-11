@@ -1,0 +1,122 @@
+name: Release ChurchKit
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+# Release work is serialized. A retry can repair a draft, never replace a
+# published release or move an existing version tag.
+concurrency:
+  group: churchkit-windows-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.repository == 'gussherman15-cmyk/churchkitrepo'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Validate the intentional release event
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_REF: ${{ github.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if ($env:EVENT_NAME -eq 'workflow_dispatch') {
+            if ($env:EVENT_REF -ne "refs/heads/$($env:DEFAULT_BRANCH)") {
+              throw 'Run this release workflow from the default branch.'
+            }
+          } elseif ($env:EVENT_REF -notmatch '^refs/tags/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+            throw 'Release tags must be stable versions such as v0.4.1.'
+          }
+
+      - name: Check out the exact release commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up the pinned build Node version
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24.24.0'
+          architecture: x64
+          package-manager-cache: false
+
+      - name: Validate release version, notes, and private signing key
+        env:
+          CHURCHKIT_UPDATE_SIGNING_KEY: ${{ secrets.CHURCHKIT_UPDATE_SIGNING_KEY }}
+        run: |
+          @'
+          const fs=require('node:fs');
+          const crypto=require('node:crypto');
+          const {execFileSync}=require('node:child_process');
+          const pkg=JSON.parse(fs.readFileSync('package.json','utf8'));
+          const lock=JSON.parse(fs.readFileSync('package-lock.json','utf8'));
+          const config=JSON.parse(fs.readFileSync('updater/config.json','utf8'));
+          const trust=JSON.parse(fs.readFileSync('updater/trust.json','utf8'));
+          if(!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(pkg.version))throw Error('Use a stable three-part package version.');
+          const tag='v'+pkg.version;
+          if(process.env.GITHUB_EVENT_NAME==='push'&&process.env.GITHUB_REF_NAME!==tag)throw Error('The pushed tag does not match package.json version.');
+          if(lock.version!==pkg.version||lock.packages?.['']?.version!==pkg.version)throw Error('package-lock.json must match package.json version.');
+          if(!Number.isSafeInteger(pkg.churchkitUpdate?.releaseSequence)||pkg.churchkitUpdate.releaseSequence<1)throw Error('Set a positive release sequence in package.json.');
+          if(config.repository!=='gussherman15-cmyk/churchkitrepo')throw Error('The update repository is not the expected ChurchKit repository.');
+          const notes='release-notes/'+pkg.version+'.md';
+          const text=fs.readFileSync(notes,'utf8');
+          if(!text.trim()||text.length>16000)throw Error('Add bounded release notes for this exact version.');
+          let key;
+          try{key=crypto.createPrivateKey(process.env.CHURCHKIT_UPDATE_SIGNING_KEY||'');}catch{throw Error('The CHURCHKIT_UPDATE_SIGNING_KEY repository secret is missing or is not a valid private PEM.');}
+          if(key.asymmetricKeyType!=='ed25519')throw Error('The release key must use Ed25519.');
+          const expected=crypto.createPublicKey(trust.keys[config.keyId]).export({type:'spki',format:'der'});
+          const actual=crypto.createPublicKey(key).export({type:'spki',format:'der'});
+          if(!expected.equals(actual))throw Error('The private release key does not match the pinned ChurchKit public key.');
+          const commit=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
+          const publishedAt=execFileSync('git',['show','-s','--format=%cI','HEAD'],{encoding:'utf8'}).trim();
+          fs.appendFileSync(process.env.GITHUB_ENV,'RELEASE_VERSION='+pkg.version+'\nRELEASE_TAG='+tag+'\nRELEASE_NOTES_FILE='+notes+'\nSOURCE_COMMIT='+commit+'\nBUILD_PUBLISHED_AT='+publishedAt+'\n');
+          console.log('Validated '+tag+' at '+commit+'. The signing key matches; no key material was written.');
+          '@ | node
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Install locked build dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Fetch and verify the pinned Windows media tools
+        run: node scripts/fetch-windows-tools.cjs
+
+      - name: Test the application and updater
+        run: npm test
+
+      - name: Build and verify the signed Windows folder
+        env:
+          CHURCHKIT_UPDATE_SIGNING_KEY: ${{ secrets.CHURCHKIT_UPDATE_SIGNING_KEY }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run build:win
+
+      - name: Build and verify the small signed application update
+        env:
+          CHURCHKIT_UPDATE_SIGNING_KEY: ${{ secrets.CHURCHKIT_UPDATE_SIGNING_KEY }}
+        run: node scripts/build-update.cjs --notes $env:RELEASE_NOTES_FILE --published-at $env:BUILD_PUBLISHED_AT
+
+      - name: Package the full application, bridge, and small update
+        run: python scripts/package-release.py package --tag $env:RELEASE_TAG --commit $env:SOURCE_COMMIT --notes $env:RELEASE_NOTES_FILE
+
+      - name: Upload a verified draft and publish the complete release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOW_CREATE_TAG: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          $publishArguments = @('scripts/package-release.py', 'publish', '--directory', 'dist/release', '--repo', 'gussherman15-cmyk/churchkitrepo')
+          if ($env:ALLOW_CREATE_TAG -eq 'true') { $publishArguments += '--allow-create-tag' }
+          python @publishArguments
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

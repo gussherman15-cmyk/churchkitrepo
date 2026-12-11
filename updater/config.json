@@ -1,0 +1,12 @@
+{
+  "appId": "app.churchkit.desktop",
+  "baseRuntimeId": "churchkit-win-x64-e45.7.0-b1",
+  "bootstrapApi": 1,
+  "dataSchemaVersion": 1,
+  "platform": "win32",
+  "arch": "x64",
+  "electronVersion": "45.7.0",
+  "keyId": "churchkit-2026-01",
+  "repository": "gussherman15-cmyk/churchkitrepo",
+  "channel": "stable"
+}

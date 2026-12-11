@@ -1,0 +1,343 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {createChurchKitServer} = require('../server/index.cjs');
+const Election = require('../server/election.cjs');
+
+function session(changes = {}) {
+  return {...Election.emptySession(), sessionTitle: 'Board election', churchName: 'Test Church', membersPresent: 100,
+    candidates: [{id: 1, name: 'Alice Example', role: 'Secretary', votes: 67}, {id: 2, name: 'Bob Example', role: 'Treasurer', votes: 22}],
+    auditLog: [{time: '2026-12-11T00:00:00Z', action: 'Private scrutineer note'}], ...changes};
+}
+
+async function fixture(t, overrides = {}) {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'churchkit-server-test-'));
+  const calls = [];
+  const fault = {request: null, showElection: null, status: null};
+  const pp = {
+    async status() { if (fault.status) throw fault.status; return {connected: true}; },
+    async messages() { return []; },
+    async request(body) { calls.push(['request', body]); if (fault.request) throw fault.request; return {status: 200, statusText: 'OK', body: 'true'}; },
+    async showScripture(body) { calls.push(['scripture', body]); return {sent: true}; },
+    async showElection(body) { calls.push(['election', body]); if (fault.showElection) throw fault.showElection; return {sent: true}; },
+    async clear(kind) { calls.push(['clear', kind]); return {cleared: true}; }
+  };
+  Object.assign(pp, overrides.pp);
+  const media = {list: () => [], status: async () => ({ready: false}), shutdown: async () => {}, ...overrides.media};
+  let app, cookie;
+  async function request(route, {method = 'GET', data, authorized = false, headers = {}} = {}) {
+    const body = data === undefined ? null : typeof data === 'string' ? data : JSON.stringify(data);
+    const actualHeaders = {...(body === null ? {} : {'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body)}),
+      ...(authorized ? {'Cookie': cookie, 'Origin': app.origin, 'X-ChurchKit-Client': '1'} : {}), ...headers};
+    return new Promise((resolve, reject) => {
+      const req = http.request(app.origin + route, {method, headers: actualHeaders}, res => {
+        const chunks = [];
+        res.on('data', chunk => chunks.push(chunk));
+        res.on('error', reject);
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8');
+          let json; try { json = JSON.parse(text); } catch {}
+          resolve({status: res.statusCode, headers: res.headers, text, json});
+        });
+      });
+      req.on('error', reject);
+      req.end(body);
+    });
+  }
+  async function start() {
+    app = createChurchKitServer({dataDir, pp, media});
+    await app.listen(0);
+    const response = await request('/');
+    const setCookie = response.headers['set-cookie']?.[0];
+    assert.ok(setCookie?.includes('HttpOnly'), 'operator cookie must be HTTP-only');
+    assert.ok(setCookie?.includes('SameSite=Strict'), 'operator cookie must be SameSite Strict');
+    cookie = setCookie.split(';')[0];
+  }
+  async function stop() { if (app) { const previous = app; app = null; await previous.close(); } }
+  t.after(async () => { await stop(); fs.rmSync(dataDir, {recursive: true, force: true}); });
+  await start();
+  return {request, calls, fault, dataDir, get app() { return app; }, get origin() { return app.origin; }, get cookie() { return cookie; },
+    async restart() { await stop(); await start(); },
+    save: (value, revision) => request('/api/election', {method: 'POST', data: {session: value, revision}, authorized: true}),
+    publish: (revision, mode = 'results', destination = 'web') => request('/api/election/publish', {method: 'POST', data: {revision, mode, destination}, authorized: true})};
+}
+
+test('loopback Host and cookie/origin/client-header guards protect private state and writes', async t => {
+  const f = await fixture(t);
+  assert.equal((await f.request('/api/settings')).status, 401);
+  assert.equal((await f.request('/api/election')).status, 401);
+  assert.equal((await f.request('/api/bootstrap')).status, 401);
+  assert.equal((await f.request('/api/output', {headers: {Host: 'evil.example'}})).status, 403);
+  assert.equal((await f.request('/api/settings', {authorized: true, headers: {Host: 'localhost:' + new URL(f.origin).port}})).status, 403);
+  assert.equal((await f.request('/api/settings', {authorized: true, headers: {Origin: 'https://evil.example'}})).status, 403);
+  const data = {churchName: 'Unauthorised rename'};
+  assert.equal((await f.request('/api/settings', {method: 'POST', data})).status, 401);
+  assert.equal((await f.request('/api/settings', {method: 'POST', data, headers: {Cookie: f.cookie}})).status, 403);
+  assert.equal((await f.request('/api/settings', {method: 'POST', data, headers: {Cookie: f.cookie, Origin: f.origin}})).status, 403);
+  assert.equal((await f.request('/api/settings', {method: 'POST', data, headers: {Cookie: f.cookie, 'X-ChurchKit-Client': '1'}})).status, 403);
+  assert.equal((await f.request('/api/settings', {method: 'POST', data, authorized: true, headers: {Origin: 'https://evil.example'}})).status, 403);
+  assert.equal((await f.request('/api/settings', {method: 'POST', data, authorized: true, headers: {'Content-Type': 'text/plain'}})).status, 415);
+  assert.equal((await f.request('/api/settings', {authorized: true})).json.churchName, '');
+  assert.equal(f.calls.length, 0, 'denied requests never call ProPresenter');
+});
+
+test('blank and counting output never disclose private candidates, counts or audit entries', async t => {
+  const f = await fixture(t);
+  assert.equal((await f.save(session(), 0)).status, 200);
+  const blank = await f.request('/api/output');
+  assert.equal(blank.status, 200);
+  assert.equal(blank.json.mode, 'blank');
+  assert.deepEqual(Object.keys(blank.json).sort(), ['id', 'mode', 'publishedAt']);
+  assert.equal((await f.publish(1, 'counting')).status, 200);
+  const counting = await f.request('/api/output');
+  assert.equal(counting.json.mode, 'counting');
+  assert.equal(counting.json.sessionTitle, 'Board election');
+  for (const key of ['candidates', 'motionVotes', 'membersPresent', 'threshold', 'total', 'wholePapers', 'auditLog']) {
+    assert.equal(counting.json[key], undefined, key + ' must remain private');
+  }
+  assert.ok(!counting.text.includes('Alice Example'));
+  assert.ok(!counting.text.includes('Private scrutineer note'));
+  assert.equal((await f.request('/api/election', {authorized: true})).json.session.candidates[0].votes, 67);
+});
+
+test('autosave uses optimistic revisions and refuses stale overwrites', async t => {
+  const f = await fixture(t);
+  const first = await f.save(session(), 0);
+  assert.equal(first.status, 200);
+  assert.equal(first.json.revision, 1);
+  const stale = await f.save(session({sessionTitle: 'Stale window'}), 0);
+  assert.equal(stale.status, 409);
+  assert.equal(stale.json.conflict, true);
+  assert.equal(stale.json.revision, 1);
+  const current = await f.request('/api/election', {authorized: true});
+  assert.equal(current.json.session.sessionTitle, 'Board election');
+  assert.equal(current.json.revision, 1);
+  assert.equal((await f.publish(0)).status, 409);
+  assert.equal((await f.request('/api/output')).json.mode, 'blank');
+});
+
+test('negative or fractional tallies fail before saving and leave the previous session intact', async t => {
+  const f = await fixture(t);
+  assert.equal((await f.save(session(), 0)).status, 200);
+  for (const patch of [
+    {candidates: [{id: 1, name: 'Alice', votes: -1}]},
+    {candidates: [{id: 1, name: 'Alice', votes: 1.5}]},
+    {wholePapers: -1},
+    {membersPresent: -1},
+    {motionVotes: {For: 1, Against: -1, Abstain: 0}}
+  ]) assert.equal((await f.save(session(patch), 1)).status, 400);
+  const current = await f.request('/api/election', {authorized: true});
+  assert.equal(current.json.revision, 1);
+  assert.equal(current.json.session.candidates[0].votes, 67);
+});
+
+test('publication rejects impossible candidate and motion totals without exposing the draft', async t => {
+  const f = await fixture(t);
+  const invalid = session({candidates: [{id: 1, name: 'Alice', votes: 99}], wholePapers: 2});
+  assert.equal((await f.save(invalid, 0)).status, 200, 'in-progress draft may be saved for correction');
+  assert.equal((await f.publish(1)).status, 400);
+  assert.equal((await f.request('/api/output')).json.mode, 'blank');
+  const motion = session({sessionType: 'motion', motionVotes: {For: 60, Against: 30, Abstain: 11}});
+  assert.equal((await f.save(motion, 1)).status, 200);
+  assert.equal((await f.publish(2)).status, 400);
+  const noMembers = session({membersPresent: 0});
+  assert.equal((await f.save(noMembers, 2)).status, 200);
+  assert.equal((await f.publish(3)).status, 400);
+  assert.equal(f.calls.length, 0);
+});
+
+test('published results remain a fixed snapshot until explicitly republished', async t => {
+  const f = await fixture(t);
+  await f.save(session(), 0);
+  assert.equal((await f.publish(1)).status, 200);
+  const first = (await f.request('/api/output')).json;
+  assert.equal(first.candidates[0].votes, 67);
+  const changed = session(); changed.candidates[0].votes = 70;
+  assert.equal((await f.save(changed, 1)).status, 200);
+  const stillPublished = (await f.request('/api/output')).json;
+  assert.equal(stillPublished.id, first.id);
+  assert.equal(stillPublished.candidates[0].votes, 67);
+  assert.equal((await f.publish(2)).status, 200);
+  const republished = (await f.request('/api/output')).json;
+  assert.notEqual(republished.id, first.id);
+  assert.equal(republished.candidates[0].votes, 70);
+  assert.equal(republished.auditLog, undefined);
+});
+
+test('restart restores saved settings and private session but starts public output blank', async t => {
+  const f = await fixture(t);
+  await f.save(session(), 0);
+  const settings = {churchName: 'Saved Church', propresenter: {host: '192.168.1.20', port: 1205, scriptureMessageId: 'scripture', electionMessageId: 'elections'}};
+  assert.equal((await f.request('/api/settings', {method: 'POST', data: settings, authorized: true})).status, 200);
+  assert.equal((await f.publish(1)).status, 200);
+  const oldCookie = f.cookie;
+  await f.restart();
+  assert.notEqual(f.cookie, oldCookie, 'operator cookie rotates on restart');
+  const restored = (await f.request('/api/bootstrap', {authorized: true})).json;
+  assert.equal(restored.settings.churchName, 'Saved Church');
+  assert.equal(restored.settings.propresenter.host, '192.168.1.20');
+  assert.equal(restored.settings.propresenter.port, 1205);
+  assert.equal(restored.settings.propresenter.electionMessageId, 'elections');
+  assert.equal(restored.election.revision, 1);
+  assert.equal(restored.election.session.candidates[0].votes, 67);
+  assert.equal(restored.output.mode, 'blank');
+  assert.equal((await f.request('/api/output')).json.candidates, undefined);
+  assert.equal((await f.request('/api/settings', {headers: {Cookie: oldCookie}})).status, 401);
+  assert.equal(f.calls.length, 0, 'restart does not replay any ProPresenter command');
+});
+
+test('invalid settings are rejected without changing current or saved configuration', async t => {
+  const f = await fixture(t);
+  const initial = (await f.request('/api/settings', {authorized: true})).json;
+  for (const propresenter of [{port: 0}, {port: 65536}, {port: 1.5}, {host: 'http://127.0.0.1'}, {host: 'user@127.0.0.1'}]) {
+    assert.equal((await f.request('/api/settings', {method: 'POST', data: {propresenter}, authorized: true})).status, 400);
+  }
+  assert.deepEqual((await f.request('/api/settings', {authorized: true})).json, initial);
+  await f.restart();
+  assert.deepEqual((await f.request('/api/settings', {authorized: true})).json, initial);
+});
+
+test('ProPresenter errors preserve uncertainty and do not mark a new snapshot as published', async t => {
+  const f = await fixture(t);
+  await f.save(session(), 0);
+  await f.publish(1, 'counting');
+  const previous = (await f.request('/api/output')).json;
+  f.fault.showElection = Object.assign(new Error('ProPresenter timed out after dispatch'), {possiblyApplied: true});
+  const failed = await f.publish(1, 'results', 'propresenter');
+  assert.ok(failed.status >= 400);
+  assert.equal(failed.json.possiblyApplied, true);
+  assert.match(failed.json.error, /timed out/);
+  assert.equal(failed.json.output, undefined);
+  assert.equal((await f.request('/api/output')).json.id, previous.id);
+  f.fault.request = Object.assign(new Error('Message not found'), {statusCode: 404, possiblyApplied: false});
+  const proxy = await f.request('/api/pp/request', {method: 'POST', data: {method: 'POST', path: '/v1/message/missing/trigger', body: []}, authorized: true});
+  assert.equal(proxy.status, 404);
+  assert.equal(proxy.json.possiblyApplied, false);
+  assert.equal(proxy.json.sent, undefined);
+  f.fault.status = new Error('Connection refused');
+  const status = await f.request('/api/pp/status', {authorized: true});
+  assert.ok(status.status >= 400);
+  assert.equal(status.json.connected, undefined);
+});
+
+test('ProPresenter publication uses approved result text and clear targets only the election Message', async t => {
+  const f = await fixture(t);
+  await f.save(session(), 0);
+  const result = await f.publish(1, 'results', 'propresenter');
+  assert.equal(result.status, 200);
+  const [kind, payload] = f.calls.at(-1);
+  assert.equal(kind, 'election');
+  assert.equal(payload.title, 'Board election');
+  assert.match(payload.results, /Alice Example: 67/);
+  assert.match(payload.results, /67 votes required/);
+  assert.ok(!payload.results.includes('Private scrutineer note'));
+  assert.equal((await f.publish(1, 'blank', 'propresenter')).status, 200);
+  assert.deepEqual(f.calls.at(-1), ['clear', 'election']);
+  assert.equal((await f.request('/api/output')).json.mode, 'blank');
+});
+
+test('election thresholds use inclusive percentage boundaries and round fractional votes up', () => {
+  for (const [membersPresent, thresholdPct, expected] of [[100, 67, 67], [3, 67, 3], [3, 50, 2], [100, 50, 50], [99, 100, 99], [250, 64.4, 161], [375, 66.4, 249]]) {
+    const current = Election.validateSession(session({membersPresent, thresholdPct, candidates: [{id: 1, name: 'Candidate', votes: 0}]}));
+    const snapshot = Election.publicSnapshot(current);
+    assert.equal(snapshot.threshold, expected, `${thresholdPct}% of ${membersPresent} members`);
+  }
+  const boundary = Election.publicSnapshot(Election.validateSession(session()));
+  assert.match(Election.resultsText(boundary), /Alice Example: 67.*threshold reached/);
+  assert.doesNotMatch(Election.resultsText(boundary).split('\n').find(line => line.startsWith('Bob Example')), /threshold reached/);
+});
+
+function deferred() {
+  let resolve, reject;
+  const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+  return {promise, resolve, reject};
+}
+
+test('the update fence refuses all API mutations while reads stay available, then cancellation restores saving', async t => {
+  const f = await fixture(t);
+  await f.save(session(), 0); await f.publish(1, 'counting');
+  const before = (await f.request('/api/bootstrap', {authorized: true})).json;
+  assert.doesNotThrow(() => f.app.assertCanUpdate()); f.app.freezeForUpdate();
+  for (const [route, data] of [
+    ['/api/settings', {churchName: 'Should not save'}], ['/api/pp/config', {host: '192.168.0.20'}],
+    ['/api/election', {revision: 1, session: session({sessionTitle: 'Should not save'})}],
+    ['/api/election/publish', {revision: 1, mode: 'results', destination: 'propresenter'}],
+    ['/api/pp/request', {method: 'POST', path: '/v1/message/example/trigger', body: []}],
+    ['/api/pp/scripture', {reference: 'John 3:16', verse: 'Text'}], ['/api/pp/clear', {kind: 'election'}],
+    ['/api/media/inspect', {url: 'https://www.youtube.com/watch?v=example'}],
+    ['/api/media/jobs', {authorized: true, url: 'https://www.youtube.com/watch?v=example'}],
+    ['/api/media/jobs/known-job/cancel', {}]
+  ]) {
+    const response = await f.request(route, {method: 'POST', data, authorized: true});
+    assert.equal(response.status, 503, route + ' must not mutate during restart');
+    assert.match(response.json.error, /restarting for an update/);
+  }
+  assert.equal(f.calls.length, 0, 'frozen requests never trigger ProPresenter');
+  const during = (await f.request('/api/bootstrap', {authorized: true})).json;
+  assert.deepEqual(during, before);
+  assert.equal((await f.request('/api/election', {authorized: true})).status, 200);
+  assert.equal((await f.request('/api/settings', {authorized: true})).status, 200);
+  assert.equal((await f.request('/api/output')).json.mode, 'counting');
+  f.app.cancelUpdate(); f.app.cancelUpdate();
+  const saved = await f.save(session({sessionTitle: 'Saved after cancellation'}), 1);
+  assert.equal(saved.status, 200); assert.equal(saved.json.revision, 2);
+  assert.equal(saved.json.session.sessionTitle, 'Saved after cancellation');
+});
+
+test('queued and active media jobs prevent update freeze until they finish or are cancelled', async t => {
+  const jobs = [], f = await fixture(t, {media: {list: () => jobs}});
+  for (const status of ['queued', 'running', 'processing', 'downloading']) {
+    jobs.splice(0, jobs.length, {id: 'active', status});
+    assert.throws(() => f.app.assertCanUpdate(), /active MediaCue downloads/);
+    assert.throws(() => f.app.freezeForUpdate(), /active MediaCue downloads/);
+  }
+  jobs.splice(0, jobs.length, ...['completed', 'cancelled', 'failed', 'interrupted'].map((status, index) => ({id: String(index), status})));
+  assert.doesNotThrow(() => f.app.assertCanUpdate());
+  f.app.freezeForUpdate(); f.app.cancelUpdate();
+  assert.equal((await f.save(session(), 0)).status, 200, 'a refused freeze did not permanently lock saving');
+});
+
+test('a save whose request body is still arriving prevents restart until it is durably handled', async t => {
+  const f = await fixture(t), payload = JSON.stringify({revision: 0, session: session()}), started = deferred();
+  f.app.server.once('request', () => started.resolve());
+  const response = deferred();
+  const req = http.request(f.origin + '/api/election', {method: 'POST', headers: {
+    Cookie: f.cookie, Origin: f.origin, 'X-ChurchKit-Client': '1', 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload)
+  }}, res => {
+    const chunks = []; res.on('data', chunk => chunks.push(chunk)); res.on('error', response.reject);
+    res.on('end', () => response.resolve({status: res.statusCode, json: JSON.parse(Buffer.concat(chunks))}));
+  });
+  req.on('error', response.reject); t.after(() => req.destroy());
+  req.write(payload.slice(0, 12)); await started.promise;
+  assert.throws(() => f.app.assertCanUpdate(), /current save/);
+  assert.throws(() => f.app.freezeForUpdate(), /current save/);
+  req.end(payload.slice(12));
+  const saved = await response.promise; assert.equal(saved.status, 200); assert.equal(saved.json.revision, 1);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(f.dataDir, 'election.json'), 'utf8')).session.candidates[0].votes, 67);
+  assert.doesNotThrow(() => f.app.freezeForUpdate()); f.app.cancelUpdate();
+});
+
+test('pending publication and media inspection prevent restart and both success and error release the guard', async t => {
+  const publication = deferred(), publicationStarted = deferred(), inspection = deferred(), inspectionStarted = deferred();
+  const f = await fixture(t, {
+    pp: {showElection: async () => { publicationStarted.resolve(); return publication.promise; }},
+    media: {inspect: async () => { inspectionStarted.resolve(); return inspection.promise; }}
+  });
+  t.after(() => { publication.resolve({sent: true}); inspection.resolve({title: 'Cancelled test'}); });
+  await f.save(session(), 0);
+  const publishing = f.publish(1, 'results', 'propresenter'); await publicationStarted.promise;
+  assert.throws(() => f.app.assertCanUpdate(), /ProPresenter operation/);
+  assert.throws(() => f.app.freezeForUpdate(), /ProPresenter operation/);
+  publication.resolve({sent: true}); assert.equal((await publishing).status, 200);
+  assert.doesNotThrow(() => f.app.assertCanUpdate());
+  const inspecting = f.request('/api/media/inspect', {method: 'POST', data: {url: 'https://www.youtube.com/watch?v=example'}, authorized: true});
+  await inspectionStarted.promise; assert.throws(() => f.app.freezeForUpdate(), /media check/);
+  inspection.reject(new Error('Video inspection failed')); const failed = await inspecting;
+  assert.equal(failed.status, 400); assert.match(failed.json.error, /Video inspection failed/);
+  assert.doesNotThrow(() => f.app.freezeForUpdate()); f.app.cancelUpdate();
+  assert.equal((await f.save(session({sessionTitle: 'Still usable'}), 1)).status, 200);
+});

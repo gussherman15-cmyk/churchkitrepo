@@ -1,0 +1,72 @@
+{
+  "platform": "windows-x64",
+  "retrievedDate": "2026-12-11",
+  "tools": [
+    {
+      "name": "yt-dlp.exe",
+      "version": "2026.12.06",
+      "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/yt-dlp.exe",
+      "sha256": "ac8abef21e2c2a6a341cff7969b05497aad40390b22beb5ab1bd1cdcf8792df5",
+      "license": "GPL-3.0-or-later (official bundled binary); see upstream third-party notices",
+      "source": "https://github.com/yt-dlp/yt-dlp/tree/2026.12.06",
+      "archiveSize": 23634477,
+      "verified": true,
+      "installedFiles": [
+        {
+          "name": "yt-dlp.exe",
+          "size": 23634477,
+          "sha256": "ac8abef21e2c2a6a341cff7969b05497aad40390b22beb5ab1bd1cdcf8792df5",
+          "peMachine": "AMD64 / 0x8664"
+        }
+      ],
+      "checksumSource": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/SHA2-256SUMS",
+      "binaryExecutionTested": false
+    },
+    {
+      "name": "deno-x86_64-pc-windows-msvc.zip",
+      "version": "2.9.9",
+      "url": "https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-pc-windows-msvc.zip",
+      "sha256": "efdeb5d780faba02b4af2dddaaae6b360c188f97f0e43774df56e0240b7aeade",
+      "license": "MIT; third-party components have their own licenses",
+      "source": "https://github.com/denoland/deno/tree/v2.9.9",
+      "archiveSize": 44360302,
+      "verified": true,
+      "installedFiles": [
+        {
+          "name": "deno.exe",
+          "size": 101419296,
+          "sha256": "0c4af03c7512cd49fb3133539a75d4df13359ea4dc60fbf0029c8303ec061b88",
+          "peMachine": "AMD64 / 0x8664"
+        }
+      ],
+      "checksumSource": "https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-pc-windows-msvc.zip.sha256sum",
+      "binaryExecutionTested": false
+    },
+    {
+      "name": "ffmpeg-9.1-essentials_build.zip",
+      "version": "9.1",
+      "url": "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip",
+      "sha256": "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
+      "license": "GPL-3.0-or-later, Gyan essentials static build",
+      "source": "https://github.com/FFmpeg/FFmpeg/commit/74e4393595",
+      "archiveSize": 119467219,
+      "verified": true,
+      "installedFiles": [
+        {
+          "name": "ffmpeg.exe",
+          "size": 110590976,
+          "sha256": "ed8f66cb877087a96f5bbb40a2944f0e764f2ad8870d5cb647360d912e62bc07",
+          "peMachine": "AMD64 / 0x8664"
+        },
+        {
+          "name": "ffprobe.exe",
+          "size": 110374912,
+          "sha256": "df0199f606faa88e9ad192732a7c3987acfb647663534c297772e17730611a08",
+          "peMachine": "AMD64 / 0x8664"
+        }
+      ],
+      "checksumSource": "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip.sha256",
+      "binaryExecutionTested": false
+    }
+  ]
+}

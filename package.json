@@ -1,0 +1,94 @@
+{
+  "name": "churchkit",
+  "version": "0.4.0",
+  "description": "ChurchKit Windows desktop: VerseCue, VoteCue, MediaCue and ProPresenter",
+  "private": true,
+  "main": "desktop/main.cjs",
+  "author": "ChurchKit",
+  "scripts": {
+    "start": "electron .",
+    "start:web": "node server/index.cjs",
+    "test": "node --test test/*.test.cjs",
+    "check": "node scripts/check-inline-scripts.cjs",
+    "check:package": "node scripts/check-updater-package.cjs",
+    "prebuild:win": "npm run check",
+    "postbuild:win": "node scripts/prepare-updater-build.cjs && npm run check:package",
+    "build:win": "electron-builder --win --x64 --dir",
+    "prebuild:win:folder": "npm run check",
+    "postbuild:win:folder": "node scripts/prepare-updater-build.cjs && npm run check:package",
+    "build:win:folder": "electron-builder --win --x64 --dir",
+    "build:win:installer": "electron-builder --prepackaged dist/win-unpacked --win nsis --x64",
+    "prebuild:win:installer": "npm run build:win",
+    "postbuild:win:installer": "npm run check:package",
+    "build:update": "node scripts/build-update.cjs"
+  },
+  "devDependencies": {
+    "@electron/asar": "3.4.1",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "extract-zip": "2.0.1"
+  },
+  "build": {
+    "appId": "app.churchkit.desktop",
+    "productName": "ChurchKit",
+    "asar": true,
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "desktop/**",
+      "server/**",
+      "public/**",
+      "package.json",
+      "README.md",
+      "THIRD-PARTY-NOTICES.md",
+      "updater/**",
+      "UPDATE-GUIDE.md",
+      "VALIDATION.md"
+    ],
+    "extraResources": [
+      {
+        "from": "tools",
+        "to": "tools",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "README.md",
+        "to": "README.md"
+      },
+      {
+        "from": "build/icon.ico",
+        "to": "icon.ico"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false,
+      "artifactName": "ChurchKit-${version}-Setup-x64.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "packElevateHelper": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "ChurchKit",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true,
+      "artifactName": "ChurchKit-${version}-Setup-x64.${ext}",
+      "differentialPackage": false
+    }
+  },
+  "churchkitUpdate": {
+    "baseRuntimeId": "churchkit-win-x64-e45.7.0-b1",
+    "bootstrapApi": 1,
+    "dataSchemaVersion": 1,
+    "releaseSequence": 4000
+  }
+}
