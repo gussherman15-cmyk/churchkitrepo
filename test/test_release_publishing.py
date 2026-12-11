@@ -27,7 +27,7 @@ class PublishingTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="churchkit-publish-tests-")
         self.addCleanup(self.temporary.cleanup)
-        self.project = Path(self.temporary.name)
+        self.project = Path(self.temporary.name).resolve()
         self.directory = self.project / "release"
         self.directory.mkdir()
         (self.project / "updater").mkdir()
