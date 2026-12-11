@@ -352,7 +352,7 @@ class PublishingTests(unittest.TestCase):
         Path(str(update) + ".json").write_text(json.dumps({"formatVersion": 1, "manifest": envelope_text,
                                                            "signature": base64.b64encode(signature).decode()}))
         verified = {"version": self.version, "releaseSequence": 6000, "baseRuntimeId": "fixture-runtime",
-                    "rawSha256": hashlib.sha256(payload).hexdigest(), "releaseNotes": notes.read_text(),
+                    "rawSha256": hashlib.sha256(payload).hexdigest(), "releaseNotes": notes.read_bytes().decode("utf-8"),
                     "publishedAt": "2026-12-11T00:00:00Z", "keyId": "fixture-key"}
         calls = []
         def check(arguments):
