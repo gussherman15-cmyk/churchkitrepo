@@ -109,7 +109,8 @@ function checkAsar(archive) {
   for (const entry of asar.listPackage(archive)) {
     const relative = entry.replace(/^[/\\]/, '').replace(/\\/g, '/');
     if (/^(?:public|desktop|server|updater|bootstrap)\//.test(relative) && /\.(?:html|js|cjs|mjs)$/i.test(relative)) {
-      entries.set(relative, asar.extractFile(archive, relative));
+      // ASAR lookups require native directory separators on Windows.
+      entries.set(relative, asar.extractFile(archive, path.normalize(relative)));
     }
   }
   if (!entries.size) throw new Error('No application scripts found in ' + archive);

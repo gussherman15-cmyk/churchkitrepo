@@ -4,6 +4,7 @@ const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
 const crypto=require('node:crypto');
+const {finished}=require('node:stream/promises');
 const asar=require('@electron/asar');
 const {createUpdateBundle,verifyUpdateBundle}=require('../updater/core.cjs');
 const {PROJECT,parseArguments,producerOptions,readArchiveMetadata,validateArchive,releaseMetadata,compatibility,atomicWrite,sha256,checkRuntime,refreshExecutableIntegrity}=require('./update-build-utils.cjs');
@@ -39,7 +40,9 @@ async function prepareUpdaterBuild(options={}) {
       description:'ChurchKit verified application bootstrap',
       churchkitBootstrap:{formatVersion:1,baseRuntimeId:producer.config.baseRuntimeId,bootstrapApi:producer.config.bootstrapApi,dataSchemaVersion:producer.config.dataSchemaVersion},
     },null,2)+'\n');
-    await asar.createPackage(buildDirectory,nextArchive);
+    const archiveOutput=await asar.createPackage(buildDirectory,nextArchive);
+    // ASAR 3.4.1 returns its Writable before pending file writes have finished.
+    if(archiveOutput&&typeof archiveOutput.on==='function')await finished(archiveOutput);
     const bootstrapSyntax=validateArchive(nextArchive);
     // Commit the baseline and its signature before activating the new bootstrap.
     // A failed build leaves either the old complete payload or the complete new layout.

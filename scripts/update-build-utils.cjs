@@ -33,7 +33,9 @@ function archiveEntries(file) {
   const entries=new Map();
   for(const item of asar.listPackage(file)) {
     const relative=item.replace(/^[/\\]/,'').replace(/\\/g,'/');
-    if(/\.(?:html|js|cjs|mjs)$/i.test(relative))entries.set(relative,asar.extractFile(file,relative));
+    // ASAR 3.4.1 splits parent directories on the host separator. Keep slash
+    // keys for HTML references, but use native paths for archive lookups.
+    if(/\.(?:html|js|cjs|mjs)$/i.test(relative))entries.set(relative,asar.extractFile(file,path.normalize(relative)));
   }
   return entries;
 }
