@@ -116,3 +116,13 @@ test('sample counting and scripture screens do not carry candidate tallies', () 
   assert.deepEqual(Layouts.sampleSnapshot('blank'), {mode: 'blank', id: 'sample-blank'});
   assert.throws(() => Layouts.sampleSnapshot('unknown'), /Choose results/);
 });
+
+test('transparent screen backgrounds survive validation without changing existing opaque layouts', () => {
+  const layouts = Layouts.defaultLayouts();
+  assert.equal(layouts.results.background, '#101214');
+  for (const mode of Layouts.MODES) layouts[mode].background = 'transparent';
+  const validated = Layouts.validateLayouts(layouts);
+  for (const mode of Layouts.MODES) assert.equal(validated[mode].background, 'transparent');
+  layouts.counting.background = 'rgba(0,0,0,0)';
+  assert.throws(() => Layouts.validateLayouts(layouts), /colour|color|hex/i);
+});
