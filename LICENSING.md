@@ -32,6 +32,20 @@ files. A customer's recordings, transcripts, election records, imported media
 and other original user data do not become GPL-licensed merely by using
 ChurchKit.
 
+## Version 0.6.0 distribution
+
+The 0.6.0 release supplies an application-only update and the exact application
+source, licence notices and build instructions. It is for an existing
+updater-enabled ChurchKit installation and reuses its Windows runtime and media
+tools unchanged. It contains no full Windows/bridge package or media-tool
+executables.
+
+The incomplete component-source records remain in
+`tools/source-manifest.json`. They must be resolved before distributing a full
+release that includes those binaries. The application-update scope does not
+certify earlier distributions or remove the obligations attached to any
+third-party material actually redistributed.
+
 ## Selling ChurchKit
 
 You may charge for copies of ChurchKit, installation, support and updates.

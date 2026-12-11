@@ -41,6 +41,34 @@ REQUIRED = {"LICENSE", "LICENSING.md", "CORRESPONDING-SOURCE.md", "BUILDING-FROM
             "desktop/main.cjs", "bootstrap/loader.cjs", "server/index.cjs",
             "tools/manifest.json", "tools/source-manifest.json"}
 RESERVED = "SOURCE-RELEASE.json"
+RELEASE_KINDS = {"full", "application-update"}
+BINARY_SUFFIXES = (".exe", ".dll", ".pyd", ".node", ".so", ".dylib", ".wasm", ".com", ".a", ".lib", ".o", ".obj", ".class",
+                   ".zip", ".7z", ".rar", ".tar", ".gz", ".bz2", ".xz", ".zst")
+
+
+def release_kind(package: dict) -> str:
+    distribution = package.get("churchkitDistribution", {})
+    if not isinstance(distribution, dict):
+        raise ValueError("Invalid application distribution metadata.")
+    kind = distribution.get("releaseKind", "full")
+    if not isinstance(kind, str) or kind not in RELEASE_KINDS:
+        raise ValueError("Unsupported release kind.")
+    return kind
+
+
+def binary_format(data: bytes) -> str | None:
+    signatures = ((b"MZ", "PE"), (b"\x7fELF", "ELF"), (b"\xfe\xed\xfa\xce", "Mach-O"),
+                  (b"\xce\xfa\xed\xfe", "Mach-O"), (b"\xfe\xed\xfa\xcf", "Mach-O"),
+                  (b"\xcf\xfa\xed\xfe", "Mach-O"), (b"\xca\xfe\xba\xbe", "Mach-O"),
+                  (b"\xbe\xba\xfe\xca", "Mach-O"), (b"\xca\xfe\xba\xbf", "Mach-O"),
+                  (b"\xbf\xba\xfe\xca", "Mach-O"), (b"\x00asm", "WebAssembly"), (b"!<arch>\n", "ar"),
+                  (b"PK\x03\x04", "ZIP"), (b"PK\x05\x06", "ZIP"), (b"PK\x07\x08", "ZIP"),
+                  (b"\x1f\x8b", "gzip"), (b"7z\xbc\xaf\x27\x1c", "7z"), (b"Rar!\x1a\x07", "RAR"),
+                  (b"BZh", "bzip2"), (b"\xfd7zXZ\x00", "xz"), (b"\x28\xb5\x2f\xfd", "zstd"))
+    for signature, name in signatures:
+        if data.startswith(signature):
+            return name
+    return "tar" if data[257:262] == b"ustar" else None
 
 
 def json_bytes(value: object) -> bytes:
@@ -77,7 +105,7 @@ def source_path(name: str) -> bool:
         return False
     if any(x.lower().startswith(".env") for x in parts):
         return False
-    if lower.endswith((".exe", ".dll", ".pem", ".key", ".p12", ".pfx", ".log", ".pyc")):
+    if lower.endswith(BINARY_SUFFIXES + (".pem", ".key", ".p12", ".pfx", ".log", ".pyc")) or re.search(r"\.so(?:\.\d+)+$", lower):
         return False
     if len(parts) == 1:
         return name in ROOT_FILES
@@ -136,6 +164,10 @@ def snapshot(project: Path, commit: str | None, worktree: bool) -> tuple[str, di
         raise ValueError("The source version must be a stable three-part version.")
     if files["LICENSE"] != files.get("tools/licenses/GPL-3.0.txt"):
         raise ValueError("LICENSE must contain the complete preserved GPLv3 text.")
+    if release_kind(package) == "application-update":
+        for name, value in files.items():
+            if binary_format(value):
+                raise ValueError("An application-update source snapshot cannot include a native executable or archive: " + name)
     return resolved, files
 
 
@@ -315,11 +347,13 @@ def prepare(arguments: argparse.Namespace) -> dict:
     commit, files = snapshot(project, arguments.commit, arguments.worktree)
     package = json.loads(files["package.json"])
     version = package["version"]
+    kind = release_kind(package)
     prefix = "ChurchKit-" + version + "-Source"
     source_dir = Path(arguments.component_source_dir or arguments.output).resolve()
-    assets, problems = component_report(json.loads(files["tools/manifest.json"]),
-                                        json.loads(files["tools/source-manifest.json"]), source_dir)
+    assets, problems = ([], []) if kind == "application-update" else component_report(
+        json.loads(files["tools/manifest.json"]), json.loads(files["tools/source-manifest.json"]), source_dir)
     source_info = {"schemaVersion": SCHEMA, "version": version, "commit": commit,
+                   "releaseKind": kind,
                    "snapshot": "worktree-preview" if arguments.worktree else "git-commit",
                    "license": "GPL-3.0-or-later", "files": inventory(files)}
     output = Path(arguments.output).resolve()
@@ -333,12 +367,15 @@ def prepare(arguments: argparse.Namespace) -> dict:
         application = {"name": name, "bytes": (stage / name).stat().st_size,
                        "sha256": file_digest(stage / name)}
         report = {"schemaVersion": SCHEMA, "version": version, "commit": commit,
+                  "releaseKind": kind,
                   "snapshot": source_info["snapshot"], "applicationSource": application,
                   "componentSources": assets, "complete": not problems and not arguments.worktree,
                   "unresolved": problems}
         text = "# Source for ChurchKit " + version + "\n\n"
         text += "Application source, licence and build instructions: [" + name + "](" + name + ").\n\n"
         text += "Source commit: `" + commit + "`. SHA-256: `" + application["sha256"] + "`.\n\n"
+        if kind == "application-update":
+            text += "This release contains a signed application update for an existing compatible ChurchKit installation. It does not distribute Electron, Windows/bridge packages, media executables or component source ZIPs. Existing runtime and media tools are reused. The preserved optional-tool source inventory remains incomplete and must be satisfied before a full bundled release.\n\n"
         for asset in assets:
             text += "- " + asset["component"] + ": [" + asset["name"] + "](" + asset["name"] + ").\n"
         if arguments.worktree:
@@ -402,13 +439,22 @@ def check(arguments: argparse.Namespace) -> dict:
             raise ValueError("Application archive contains excluded files or lacks required source files.")
         read = lambda name: archive.read(prefix + "/" + name)
         package = json.loads(read("package.json"))
+        kind = release_kind(package)
+        if report.get("releaseKind", "full") != kind or record.get("releaseKind", "full") != kind:
+            raise ValueError("The source report release kind does not match the committed application metadata.")
         if package.get("version") != version or package.get("license") != "GPL-3.0-or-later":
             raise ValueError("Application source licence/version mismatch.")
         if read("LICENSE") != read("tools/licenses/GPL-3.0.txt"):
             raise ValueError("The complete GPL text is not preserved.")
-        assets, problems = component_report(json.loads(read("tools/manifest.json")),
-                                            json.loads(read("tools/source-manifest.json")), directory,
-                                            Path(arguments.app_dir).resolve() if arguments.app_dir else None)
+        if kind == "application-update":
+            for name in names - {RESERVED}:
+                if binary_format(read(name)):
+                    raise ValueError("An application-update source snapshot contains a native executable or archive: " + name)
+            assets, problems = [], []
+        else:
+            assets, problems = component_report(json.loads(read("tools/manifest.json")),
+                                                json.loads(read("tools/source-manifest.json")), directory,
+                                                Path(arguments.app_dir).resolve() if arguments.app_dir else None)
     if report.get("componentSources") != assets:
         raise ValueError("Component source assets do not match the application snapshot inventory.")
     if problems:
@@ -416,6 +462,7 @@ def check(arguments: argparse.Namespace) -> dict:
     if report.get("complete") is not True or report.get("unresolved"):
         raise ValueError("Source preparation reported unresolved materials.")
     return {"verified": True, "version": version, "commit": report["commit"],
+            "releaseKind": kind,
             "applicationSource": report["applicationSource"], "componentSources": assets,
             "scope": "Archive and provenance consistency; semantic source completeness requires review."}
 

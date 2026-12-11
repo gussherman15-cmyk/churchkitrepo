@@ -88,7 +88,7 @@ class SourceReleaseTests(unittest.TestCase):
         return path
 
     def test_source_snapshot_excludes_private_and_binary_files_and_git_history(self):
-        for name in [".env", "release-private/publisher.pem", "tools/fixture.exe", "node_modules/private/index.js",
+        for name in [".env", "release-private/publisher.pem", "tools/fixture.exe", "tools/fixture.node", "tools/binaries.zip", "node_modules/private/index.js",
                      "dist/private.txt", "scripts/__pycache__/secret.pyc", "unrelated/private.txt", "private-notes.md"]:
             self.write(name, b"PRIVATE_OR_BINARY_CONTENT")
         first = self.commit()
@@ -154,6 +154,54 @@ class SourceReleaseTests(unittest.TestCase):
         self.assertEqual(report["snapshot"], "worktree-preview")
         with self.assertRaisesRegex(ValueError, "not a worktree preview"):
             self.check(report)
+
+    def application_update(self):
+        package = json.loads((self.project / "package.json").read_bytes())
+        package["churchkitDistribution"] = {"releaseKind": "application-update"}
+        self.write("package.json", SOURCE.json_bytes(package))
+
+    def test_application_update_supplies_application_source_without_claiming_missing_tool_sources(self):
+        self.application_update()
+        self.commit()
+        report = self.prepare()
+        self.assertTrue(report["complete"])
+        self.assertEqual(report["releaseKind"], "application-update")
+        self.assertEqual(report["componentSources"], [])
+        self.assertEqual(self.check(report)["releaseKind"], "application-update")
+        with zipfile.ZipFile(Path(report["directory"]) / report["applicationSource"]["name"]) as archive:
+            manifest = json.loads(archive.read("ChurchKit-1.2.3-Source/tools/source-manifest.json"))
+            self.assertIsNone(manifest["components"][0]["sourceBundle"])
+        self.assertIn("does not distribute", (Path(report["directory"]) / "SOURCE-AVAILABILITY.md").read_text())
+
+    def test_report_mode_cannot_switch_the_committed_distribution_scope(self):
+        for update in [False, True]:
+            with self.subTest(application_update=update):
+                if update:
+                    self.application_update()
+                self.commit()
+                report = self.prepare("scope-" + str(update))
+                changed = json.loads((Path(report["directory"]) / "source-release.json").read_bytes())
+                changed.update(releaseKind="full" if update else "application-update", complete=True, unresolved=[])
+                (Path(report["directory"]) / "source-release.json").write_bytes(SOURCE.json_bytes(changed))
+                with self.assertRaisesRegex(ValueError, "release kind"):
+                    self.check(report)
+
+    def test_application_source_rejects_renamed_native_executables_and_archives(self):
+        self.application_update()
+        for index, content in enumerate([b"MZ" + b"\x00" * 128, b"\x7fELF" + b"\x00" * 128, b"PK\x03\x04" + b"\x00" * 128]):
+            with self.subTest(header=content[:4]):
+                self.write("public/renamed.js", content)
+                self.commit()
+                with self.assertRaisesRegex(ValueError, "native executable or archive"):
+                    self.prepare("renamed-" + str(index))
+
+    def test_unknown_release_scope_is_not_a_full_gate_bypass(self):
+        package = json.loads((self.project / "package.json").read_bytes())
+        package["churchkitDistribution"] = {"releaseKind": "skip-source"}
+        self.write("package.json", SOURCE.json_bytes(package))
+        self.commit()
+        with self.assertRaisesRegex(ValueError, "Unsupported release kind"):
+            self.prepare()
 
     def test_archive_path_traversal_is_rejected(self):
         path = self.root / "unsafe.zip"

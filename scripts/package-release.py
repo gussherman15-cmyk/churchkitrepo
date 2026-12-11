@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -28,6 +29,51 @@ BRIDGE_FILES = [
     "resources/app.asar", "resources/churchkit-base.asar",
     "resources/churchkit-base.json", "UPGRADE-INSTRUCTIONS.txt", "MIGRATION.json",
 ]
+PAYLOAD_ROOTS = {"desktop", "server", "public", "updater"}
+PAYLOAD_FILES = {"README.md", "THIRD-PARTY-NOTICES.md", "UPDATE-GUIDE.md", "VALIDATION.md",
+                 "LICENSE", "LICENSING.md", "CORRESPONDING-SOURCE.md", "BUILDING-FROM-SOURCE.md"}
+SOURCE_SPEC = importlib.util.spec_from_file_location("churchkit_source_rules", PROJECT / "scripts/prepare-source-release.py")
+SOURCE_RULES = importlib.util.module_from_spec(SOURCE_SPEC)
+SOURCE_SPEC.loader.exec_module(SOURCE_RULES)
+
+
+def release_kind(package: dict) -> str:
+    try:
+        return SOURCE_RULES.release_kind(package)
+    except (ValueError, TypeError) as error:
+        raise RuntimeError("Invalid application release kind.") from error
+
+
+def report_release_kind(report: dict) -> str:
+    kind = report.get("releaseKind", "full")
+    if not isinstance(kind, str) or kind not in SOURCE_RULES.RELEASE_KINDS:
+        raise RuntimeError("Invalid source report release kind.")
+    return kind
+
+
+def application_payload_path(name: str) -> bool:
+    return name in PAYLOAD_FILES or name.split("/", 1)[0] in PAYLOAD_ROOTS
+
+
+def validate_application_payload(inventory: dict) -> None:
+    if release_kind(inventory.get("package", {})) != "application-update":
+        raise RuntimeError("The signed application does not declare an application-update release.")
+    for name, item in inventory.get("files", {}).items():
+        if not application_payload_path(name) or not SOURCE_RULES.source_path(name) or item.get("binaryFormat"):
+            raise RuntimeError("An application-update payload contains an unexpected native/binary file: " + name)
+
+
+def check_application_release_directory(directory: Path, names: list[str]) -> None:
+    allowed = set(names) | {"release-manifest.json", "SHA256SUMS.txt", "RELEASE-NOTES.md"}
+    if any(file.relative_to(directory).as_posix() not in allowed for file in folder_files(directory)):
+        raise RuntimeError("An application-update release directory contains unexpected files.")
+
+
+def check_application_remote_scope(release: dict, names: list[str], *, complete: bool = False) -> None:
+    actual = [item.get("name") for item in release.get("assets", [])]
+    expected = set(names)
+    if len(set(actual)) != len(actual) or set(actual) - expected or (complete and set(actual) != expected):
+        raise RuntimeError("The application-update release has unexpected or incomplete assets.")
 
 
 def run(arguments: list[str], *, check: bool = True) -> subprocess.CompletedProcess:
@@ -138,6 +184,12 @@ const {manifest,asarBuffer}=core.verifyUpdateBundle(fs.readFileSync(process.argv
 const start=8+asarBuffer.readUInt32LE(4),header=JSON.parse(asarBuffer.subarray(16,16+asarBuffer.readUInt32LE(12)));
 const files=Object.create(null);let packageInfo;
 function hash(value){return crypto.createHash('sha256').update(value).digest('hex');}
+function binaryFormat(bytes){
+  const signatures=['4d5a','7f454c46','feedface','cefaedfe','feedfacf','cffaedfe','cafebabe','bebafeca','cafebabf','bfbafeca','0061736d','213c617263683e0a',
+    '504b0304','504b0506','504b0708','1f8b','377abcaf271c','526172211a07','425a68','fd377a585a00','28b52ffd'];
+  if(signatures.some(value=>bytes.subarray(0,value.length/2).toString('hex')===value))return 'native-or-archive';
+  return bytes.subarray(257,262).toString('ascii')==='ustar'?'tar':null;
+}
 function walk(node,prefix=''){
   if(node.files){for(const [name,child] of Object.entries(node.files))walk(child,prefix?prefix+'/'+name:name);return;}
   const bytes=asarBuffer.subarray(start+Number(node.offset),start+Number(node.offset)+node.size);
@@ -145,6 +197,7 @@ function walk(node,prefix=''){
   const text=/\.(?:cjs|mjs|js|json|html|css|md|txt|svg)$/.test(prefix)||prefix==='LICENSE';
   const decoded=text?bytes.toString('utf8'):null;
   files[prefix]={sha256:hash(bytes)};
+  const format=binaryFormat(bytes);if(format)files[prefix].binaryFormat=format;
   if(text&&Buffer.from(decoded,'utf8').equals(bytes))files[prefix].textSha256=hash(Buffer.from(decoded.replace(/\r\n/g,'\n'),'utf8'));
 }
 walk(header);console.log(JSON.stringify({version:manifest.version,package:packageInfo,files}));
@@ -159,6 +212,15 @@ def compare_source_inventory(inventory: dict, archive_file: Path, version: str) 
     with zipfile.ZipFile(archive_file) as archive:
         source_package = json.loads(archive.read(prefix + "package.json"))
         packaged = inventory.get("package", {})
+        kind = release_kind(source_package)
+        if release_kind(packaged) != kind:
+            raise RuntimeError("The signed application release kind differs from its corresponding source.")
+        if kind == "application-update":
+            validate_application_payload(inventory)
+            expected = {name[len(prefix):] for name in archive.namelist() if name.startswith(prefix)
+                        and not name.endswith("/") and application_payload_path(name[len(prefix):])}
+            if set(inventory["files"]) != expected:
+                raise RuntimeError("The application-update payload file set differs from its complete application source.")
         for required in ["name", "version", "main", "license", "churchkitUpdate"]:
             if required not in packaged or packaged[required] != source_package.get(required):
                 raise RuntimeError("The signed package metadata differs from its corresponding source: " + required)
@@ -171,6 +233,8 @@ def compare_source_inventory(inventory: dict, archive_file: Path, version: str) 
                 content = archive.read(prefix + name)
             except KeyError as error:
                 raise RuntimeError("The signed application includes a file missing from its source archive: " + name) from error
+            if kind == "application-update" and SOURCE_RULES.binary_format(content):
+                raise RuntimeError("An application-update payload contains a native executable or archive: " + name)
             if hashlib.sha256(content).hexdigest() == expected.get("sha256"):
                 continue
             if expected.get("textSha256"):
@@ -184,8 +248,15 @@ def compare_source_inventory(inventory: dict, archive_file: Path, version: str) 
 
 
 def verify_source_matches_update(directory: Path, version: str, source_report: dict) -> None:
-    compare_source_inventory(signed_payload_inventory(directory / f"ChurchKit-{version}.churchkit-update"),
-                             directory / source_report["applicationSource"]["name"], version)
+    inventory = signed_payload_inventory(directory / f"ChurchKit-{version}.churchkit-update")
+    kind = release_kind(inventory.get("package", {}))
+    if kind != report_release_kind(source_report):
+        raise RuntimeError("The source report release kind differs from the signed application.")
+    compare_source_inventory(inventory, directory / source_report["applicationSource"]["name"], version)
+    if kind == "application-update":
+        if source_report.get("componentSources", []):
+            raise RuntimeError("An application-update release must not distribute component archives.")
+        return
     # Validate the actual separately bundled executables, not only a copied
     # source manifest or a build folder that may have changed since packaging.
     with zipfile.ZipFile(directory / f"ChurchKit-{version}-Source.zip") as source:
@@ -219,6 +290,7 @@ def verify_source_matches_update(directory: Path, version: str, source_report: d
 
 def package_assets(arguments: argparse.Namespace) -> dict:
     package = load_json(PROJECT / "package.json")
+    kind = release_kind(package)
     version = package["version"]
     if not VERSION.fullmatch(version):
         raise RuntimeError("Use a stable three-part package version.")
@@ -255,27 +327,29 @@ def package_assets(arguments: argparse.Namespace) -> dict:
         raise RuntimeError("The small update does not contain this full release's application payload.")
     if manifest["baseRuntimeId"] != checked["baseRuntimeId"]:
         raise RuntimeError("The update and desktop runtime are incompatible.")
-    tool_manifest = load_json(app_dir / "resources/tools/manifest.json")
-    for tool in tool_manifest["tools"]:
-        for specification in tool["installedFiles"]:
-            file = app_dir / "resources/tools" / specification["name"]
-            regular_file(file)
-            if digest(file) != specification["sha256"]:
-                raise RuntimeError("The packaged media tool checksum is wrong: " + specification["name"])
-    command_json(["node", "scripts/build-migration.cjs", "--app-dir", str(app_dir), "--output-dir", str(bridge_dir), "--json"])
-    for name in BRIDGE_FILES:
-        regular_file(bridge_dir / name)
-    proof = load_json(bridge_dir / "MIGRATION.json")
-    if proof["toVersion"] != version:
-        raise RuntimeError("The bridge package has the wrong version.")
-    for record in proof["files"]:
-        if record["path"] not in BRIDGE_FILES or digest(bridge_dir / record["path"]) != record["sha256"]:
-            raise RuntimeError("The bridge package checksum is wrong.")
+    if kind == "full":
+        tool_manifest = load_json(app_dir / "resources/tools/manifest.json")
+        for tool in tool_manifest["tools"]:
+            for specification in tool["installedFiles"]:
+                file = app_dir / "resources/tools" / specification["name"]
+                regular_file(file)
+                if digest(file) != specification["sha256"]:
+                    raise RuntimeError("The packaged media tool checksum is wrong: " + specification["name"])
+        command_json(["node", "scripts/build-migration.cjs", "--app-dir", str(app_dir), "--output-dir", str(bridge_dir), "--json"])
+        for name in BRIDGE_FILES:
+            regular_file(bridge_dir / name)
+        proof = load_json(bridge_dir / "MIGRATION.json")
+        if proof["toVersion"] != version:
+            raise RuntimeError("The bridge package has the wrong version.")
+        for record in proof["files"]:
+            if record["path"] not in BRIDGE_FILES or digest(bridge_dir / record["path"]) != record["sha256"]:
+                raise RuntimeError("The bridge package checksum is wrong.")
     output_dir.mkdir(parents=True, exist_ok=True)
     full_name = f"ChurchKit-{version}-Windows.zip"
     bridge_name = f"ChurchKit-{version}-Upgrade-from-0.3.0.zip"
-    make_zip(app_dir, folder_files(app_dir), output_dir / full_name, full_name.removesuffix(".zip"))
-    make_zip(bridge_dir, [bridge_dir / name for name in BRIDGE_FILES], output_dir / bridge_name, bridge_name.removesuffix(".zip"))
+    if kind == "full":
+        make_zip(app_dir, folder_files(app_dir), output_dir / full_name, full_name.removesuffix(".zip"))
+        make_zip(bridge_dir, [bridge_dir / name for name in BRIDGE_FILES], output_dir / bridge_name, bridge_name.removesuffix(".zip"))
     update_name = f"ChurchKit-{version}.churchkit-update"
     if update_file != output_dir / update_name:
         shutil.copyfile(update_file, output_dir / update_name)
@@ -294,12 +368,15 @@ def package_assets(arguments: argparse.Namespace) -> dict:
     if arguments.component_source_dir:
         source_arguments.extend(["--component-source-dir", str(Path(arguments.component_source_dir).resolve())])
     source_report = command_json(source_arguments)
-    if source_report.get("version") != version or source_report.get("commit") != commit:
+    if source_report.get("version") != version or source_report.get("commit") != commit or report_release_kind(source_report) != kind:
         raise RuntimeError("The source archive does not match the built application version and commit.")
+    if kind == "application-update":
+        verify_source_matches_update(output_dir, version, source_report)
     names = asset_names(version, source_report)
     assets = [{"name": name, "bytes": (output_dir / name).stat().st_size, "sha256": digest(output_dir / name)} for name in names]
     release_manifest = {
         "formatVersion": 1, "repository": repository, "sourceRepository": REPOSITORY, "tag": tag, "version": version,
+        "releaseKind": kind,
         "commit": commit, "releaseCommit": release_commit, "releaseSequence": manifest["releaseSequence"], "baseRuntimeId": manifest["baseRuntimeId"],
         "keyId": manifest["keyId"], "payloadSha256": manifest["rawSha256"], "publishedAt": manifest["publishedAt"], "assets": assets,
     }
@@ -309,8 +386,10 @@ def package_assets(arguments: argparse.Namespace) -> dict:
     (output_dir / "SHA256SUMS.txt").write_text(checksums, encoding="utf-8", newline="\n")
     source_url = f"https://github.com/{repository}/releases/download/{tag}/ChurchKit-{version}-Source.zip"
     availability_url = f"https://github.com/{repository}/releases/download/{tag}/SOURCE-AVAILABILITY.md"
-    source_notes = f"\n\n## Source code\n\n[Application source and build instructions]({source_url}) · [Source for bundled components]({availability_url}). Source downloads are provided alongside this release at no extra charge.\n"
+    source_notes = f"\n\n## Source code\n\n[Application source and build instructions]({source_url}) · [Source availability and release scope]({availability_url}). Source downloads are provided alongside this release at no extra charge.\n"
     (output_dir / "RELEASE-NOTES.md").write_text(notes + source_notes, encoding="utf-8", newline="\n")
+    if kind == "application-update":
+        check_application_release_directory(output_dir, names)
     print(json.dumps({"output": str(output_dir), "tag": tag, "assets": assets}, indent=2), flush=True)
     return release_manifest
 
@@ -381,6 +460,8 @@ def source_asset_names(version: str, report: dict) -> list[str]:
     if report.get("applicationSource", {}).get("name") != f"ChurchKit-{version}-Source.zip":
         raise RuntimeError("The source report has an unexpected application archive name.")
     names = [f"ChurchKit-{version}-Source.zip", "source-release.json", "SOURCE-AVAILABILITY.md"]
+    if report_release_kind(report) == "application-update" and report.get("componentSources", []):
+        raise RuntimeError("An application-update release must not distribute component archives.")
     for component in report.get("componentSources", []):
         name = component.get("name", "")
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.zip", name) or name in names:
@@ -390,7 +471,8 @@ def source_asset_names(version: str, report: dict) -> list[str]:
 
 
 def asset_names(version: str, source_report: dict) -> list[str]:
-    names = [f"ChurchKit-{version}-Windows.zip", f"ChurchKit-{version}-Upgrade-from-0.3.0.zip", f"ChurchKit-{version}.churchkit-update", f"ChurchKit-{version}.churchkit-update.json"] + source_asset_names(version, source_report)
+    names = [] if report_release_kind(source_report) == "application-update" else [f"ChurchKit-{version}-Windows.zip", f"ChurchKit-{version}-Upgrade-from-0.3.0.zip"]
+    names += [f"ChurchKit-{version}.churchkit-update", f"ChurchKit-{version}.churchkit-update.json"] + source_asset_names(version, source_report)
     if len({name.lower() for name in names}) != len(names):
         raise RuntimeError("Binary and source asset names must be distinct.")
     return names
@@ -432,10 +514,15 @@ def publish_assets(arguments: argparse.Namespace) -> dict:
     if destination.get("private") is not False or destination.get("archived") is not False:
         raise RuntimeError("The app uses unauthenticated updates. Publish to an active public releases repository, even when development is private.")
     source_report = load_json(directory / "source-release.json")
-    names = asset_names(version, source_report)
     source_check = command_json([sys.executable, "scripts/prepare-source-release.py", "check", "--directory", str(directory), "--commit", commit])
     if source_check.get("verified") is not True or source_check.get("version") != version or source_check.get("commit") != commit:
         raise RuntimeError("The source release must verify before any binary release is published.")
+    kind = report_release_kind(source_check)
+    if report_release_kind(source_report) != kind or report_release_kind(manifest) != kind:
+        raise RuntimeError("The release kind does not match its verified source snapshot.")
+    names = asset_names(version, source_report)
+    if kind == "application-update":
+        check_application_release_directory(directory, names)
     if [asset["name"] for asset in manifest["assets"]] != names:
         raise RuntimeError("The release manifest contains unexpected asset names.")
     for descriptor in manifest["assets"]:
@@ -455,8 +542,10 @@ def publish_assets(arguments: argparse.Namespace) -> dict:
     notes = directory / "RELEASE-NOTES.md"
     if not notes.is_file() or not notes.read_text(encoding="utf-8").strip():
         raise RuntimeError("Release notes are required before publication.")
-    require_remote_tag(repository, tag, release_commit, arguments.allow_create_tag)
     existing = find_release(repository, tag, missing_ok=True)
+    if kind == "application-update" and existing:
+        check_application_remote_scope(existing, names + extra_names, complete=not existing["draft"])
+    require_remote_tag(repository, tag, release_commit, arguments.allow_create_tag)
     if existing and not existing["draft"]:
         # Published releases are immutable to this script, including retries.
         required = set(names + extra_names)
@@ -497,6 +586,8 @@ def publish_assets(arguments: argparse.Namespace) -> dict:
             raise RuntimeError("The release is no longer the same draft; it may have been published by another process.")
         if {item["name"] for item in current.get("assets", [])} - set(names + extra_names):
             raise RuntimeError("The draft gained unexpected assets; publication was stopped.")
+        if kind == "application-update":
+            check_application_remote_scope(current, names + extra_names)
         return current
 
     for descriptor in descriptors:
@@ -511,6 +602,8 @@ def publish_assets(arguments: argparse.Namespace) -> dict:
         # concurrent retry. A name collision stops the upload for review.
         run(["gh", "release", "upload", tag, str(directory / name), "--repo", repository])
     uploaded = require_draft()
+    if kind == "application-update":
+        check_application_remote_scope(uploaded, names + extra_names, complete=True)
     check_remote_assets(uploaded, descriptors)
     # GitHub may omit an asset digest. New uploads need the same byte-level
     # verification as reused draft assets before the release becomes public.
@@ -518,7 +611,9 @@ def publish_assets(arguments: argparse.Namespace) -> dict:
         asset = next(item for item in uploaded["assets"] if item["name"] == descriptor["name"])
         verify_existing_asset(repository, tag, asset, descriptor)
     require_remote_tag(repository, tag, release_commit, False)
-    require_draft()
+    final_draft = require_draft()
+    if kind == "application-update":
+        check_application_remote_scope(final_draft, names + extra_names, complete=True)
     run(["gh", "release", "edit", tag, "--repo", repository, "--draft=false", "--prerelease=false", "--latest", "--verify-tag"])
     print(f"Published https://github.com/{repository}/releases/tag/{tag}", flush=True)
     return {"published": True, "alreadyPublished": False, "tag": tag}

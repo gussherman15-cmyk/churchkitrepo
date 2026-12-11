@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise publication decisions without contacting GitHub or signing a release."""
 import argparse
+import base64
 import contextlib
 import copy
 import hashlib
@@ -161,6 +162,22 @@ class PublishingTests(unittest.TestCase):
     def mutations(self):
         return [call for call in self.calls if call[:2] == ["gh", "release"] and call[2] != "download"]
 
+    def application_update(self):
+        self.source_report.update(releaseKind="application-update", componentSources=[])
+        self.source_verified["releaseKind"] = "application-update"
+        names = PUBLISHER.asset_names(self.version, self.source_report)
+        for file in self.directory.iterdir():
+            if file.name not in names + ["release-manifest.json", "SHA256SUMS.txt", "RELEASE-NOTES.md"]:
+                file.unlink()
+        (self.directory / "source-release.json").write_text(json.dumps(self.source_report))
+        self.manifest["releaseKind"] = "application-update"
+        self.manifest["assets"] = [self.descriptor(name) for name in names]
+        (self.directory / "release-manifest.json").write_text(json.dumps(self.manifest))
+        checksums = "".join(PUBLISHER.digest(self.directory / name) + "  " + name + "\n" for name in names + ["release-manifest.json"])
+        (self.directory / "SHA256SUMS.txt").write_text(checksums)
+        self.descriptors = self.manifest["assets"] + [self.descriptor(name) for name in ["release-manifest.json", "SHA256SUMS.txt"]]
+        self.remote_manifest = copy.deepcopy(self.manifest)
+
     def test_public_destination_and_distinct_source_release_commits(self):
         result = self.publish()
         self.assertTrue(result["published"])
@@ -264,6 +281,95 @@ class PublishingTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "different|checksum|changed|match"):
             self.publish()
         self.assertFalse(self.mutations())
+
+    def test_application_update_publishes_only_the_update_and_application_sources(self):
+        self.application_update()
+        self.assertTrue(self.publish()["published"])
+        self.assertEqual(set(self.remote_assets), {
+            "ChurchKit-0.6.0.churchkit-update", "ChurchKit-0.6.0.churchkit-update.json",
+            "ChurchKit-0.6.0-Source.zip", "source-release.json", "SOURCE-AVAILABILITY.md",
+            "release-manifest.json", "SHA256SUMS.txt",
+        })
+
+    def test_application_update_report_cannot_override_verified_source_scope(self):
+        self.application_update()
+        self.source_verified["releaseKind"] = "full"
+        with self.assertRaisesRegex(RuntimeError, "release kind"):
+            self.publish()
+        self.assertFalse(self.tags)
+        self.assertFalse(self.mutations())
+
+    def test_application_update_refuses_leftover_local_and_remote_binary_assets(self):
+        self.application_update()
+        binary_name = "ChurchKit-0.6.0-Windows.zip"
+        (self.directory / binary_name).write_bytes(b"not part of this release")
+        with self.assertRaisesRegex(RuntimeError, "unexpected files"):
+            self.publish()
+        (self.directory / binary_name).unlink()
+        for published in [False, True]:
+            with self.subTest(already_published=published):
+                self.existing = True
+                self.published = published
+                self.remote_assets[binary_name] = {"name": binary_name, "state": "uploaded", "size": 1}
+                with self.assertRaisesRegex(RuntimeError, "unexpected or incomplete assets"):
+                    self.publish()
+        self.assertFalse(self.tags)
+        self.assertFalse(self.mutations())
+
+    def test_application_update_stops_if_a_binary_asset_appears_during_upload(self):
+        self.application_update()
+        original = self.execute
+        def upload_with_extra(arguments, **kwargs):
+            result = original(arguments, **kwargs)
+            if arguments[:3] == ["gh", "release", "upload"]:
+                self.remote_assets["unexpected.exe"] = {"name": "unexpected.exe", "state": "uploaded", "size": 1}
+            return result
+        with patch.object(PUBLISHER, "run", upload_with_extra):
+            with self.assertRaisesRegex(RuntimeError, "unexpected assets"):
+                self.publish()
+        self.assertFalse(self.published)
+
+    def test_application_update_cannot_add_component_source_archives(self):
+        report = {**self.source_report, "releaseKind": "application-update"}
+        with self.assertRaisesRegex(RuntimeError, "component archives"):
+            PUBLISHER.asset_names(self.version, report)
+
+    def test_application_update_packaging_requires_no_tools_or_bridge_and_checks_the_signed_application(self):
+        self.application_update()
+        package = {"version": self.version, "churchkitUpdate": {"releaseSequence": 6000},
+                   "churchkitDistribution": {"releaseKind": "application-update"}}
+        (self.project / "package.json").write_text(json.dumps(package))
+        app = self.project / "app"
+        (app / "resources").mkdir(parents=True)
+        payload = b"verified application fixture"
+        (app / "resources/churchkit-base.asar").write_bytes(payload)
+        notes = self.project / "notes.md"
+        notes.write_text("Application update fixture.\n")
+        update = self.project / "signed.churchkit-update"
+        envelope_text = '{"fixture":"signed"}'
+        signature = b"\x00" * 64
+        update.write_bytes(b"FIXTURE!" + len(envelope_text).to_bytes(4, "big") + envelope_text.encode() + signature)
+        Path(str(update) + ".json").write_text(json.dumps({"formatVersion": 1, "manifest": envelope_text,
+                                                           "signature": base64.b64encode(signature).decode()}))
+        verified = {"version": self.version, "releaseSequence": 6000, "baseRuntimeId": "fixture-runtime",
+                    "rawSha256": hashlib.sha256(payload).hexdigest(), "releaseNotes": notes.read_text(),
+                    "publishedAt": "2026-12-11T00:00:00Z", "keyId": "fixture-key"}
+        calls = []
+        def check(arguments):
+            calls.append(arguments)
+            if arguments[1] == "scripts/check-updater-package.cjs":
+                return {**verified, "payloadSha256": verified["rawSha256"]}
+            self.assertEqual(arguments[1], "scripts/prepare-source-release.py")
+            return self.source_report
+        arguments = argparse.Namespace(tag=None, commit=self.source_commit, repo=self.repository, release_commit=self.release_commit,
+                                       app_dir=str(app), output_dir=str(self.directory), notes=str(notes), update=str(update), component_source_dir=None)
+        with patch.object(PUBLISHER, "command_json", check), patch.object(PUBLISHER, "verify_update", return_value=verified), \
+             patch.object(PUBLISHER, "make_zip", side_effect=AssertionError("No binary ZIP may be packaged")), \
+             contextlib.redirect_stdout(io.StringIO()):
+            result = PUBLISHER.package_assets(arguments)
+        self.assertEqual(result["releaseKind"], "application-update")
+        self.assertTrue(any(call[1] == "scripts/check-updater-package.cjs" for call in calls))
+        self.assertFalse((self.directory / "ChurchKit-0.6.0-Windows.zip").exists())
 
 
 class TagTests(unittest.TestCase):
@@ -382,6 +488,46 @@ class SourceBindingTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "tool|inventory|source"):
             self.bind()
 
+    def application_update(self):
+        self.package["churchkitDistribution"] = {"releaseKind": "application-update"}
+        self.inventory["package"] = copy.deepcopy(self.package)
+        self.report.update(releaseKind="application-update", componentSources=[])
+
+    def test_application_update_binds_to_source_without_a_full_windows_archive(self):
+        self.application_update()
+        self.write_source()
+        self.bind()
+        self.assertFalse(self.binary.exists())
+        self.report["releaseKind"] = "full"
+        with self.assertRaisesRegex(RuntimeError, "release kind"):
+            self.bind()
+
+    def test_application_update_cannot_omit_files_or_change_signed_distribution_metadata(self):
+        self.application_update()
+        self.write_source()
+        missing = copy.deepcopy(self.inventory)
+        missing["files"].pop("desktop/preload.cjs")
+        with self.assertRaisesRegex(RuntimeError, "file set"):
+            self.compare(missing)
+        full = copy.deepcopy(self.inventory)
+        full["package"].pop("churchkitDistribution")
+        with self.assertRaisesRegex(RuntimeError, "release kind"):
+            self.compare(full)
+
+    def test_application_update_rejects_native_or_archive_payloads_even_when_renamed(self):
+        self.application_update()
+        for name, data in [("tools/catalog.txt", b"tool content"), ("public/tool.exe", b"executable"),
+                           ("public/renamed.js", b"MZ" + b"\x00" * 128),
+                           ("public/renamed.js", b"\x7fELF" + b"\x00" * 128),
+                           ("public/renamed.js", b"PK\x03\x04" + b"\x00" * 128)]:
+            with self.subTest(path=name, header=data[:4]):
+                files = {**self.files, name: data}
+                self.write_source(files=files)
+                inventory = copy.deepcopy(self.inventory)
+                inventory["files"][name] = {"sha256": hashlib.sha256(data).hexdigest()}
+                with self.assertRaisesRegex(RuntimeError, "native|binary|archive"):
+                    self.compare(inventory)
+
     @staticmethod
     def asar(files):
         header, body, offset = {"files": {}}, [], 0
@@ -409,6 +555,7 @@ class SourceBindingTests(unittest.TestCase):
         files = {"package.json": json.dumps(self.package).encode(), **self.files,
                  "__proto__": b"a valid ASAR file that must not disappear from an object accumulator"}
         files["desktop/main.cjs"] = files["desktop/main.cjs"].replace(b"\n", b"\r\n")
+        files["public/renamed.js"] = b"MZ" + b"\x00" * 128
         (self.directory / "fixture.asar").write_bytes(self.asar(files))
         program = r"""
 const fs=require('node:fs'),crypto=require('node:crypto'),core=require('./updater/core.cjs');
@@ -427,6 +574,7 @@ fs.writeFileSync('fixture.churchkit-update',bundle.buffer);
             self.assertEqual(set(inventory["files"]), set(files) - {"package.json"})
             self.assertEqual(inventory["files"]["desktop/main.cjs"]["textSha256"], hashlib.sha256(self.files["desktop/main.cjs"]).hexdigest())
             self.assertNotIn("textSha256", inventory["files"]["public/icon.png"])
+            self.assertTrue(inventory["files"]["public/renamed.js"]["binaryFormat"])
             corrupt = bytearray(update.read_bytes())
             corrupt[-1] ^= 1
             update.write_bytes(corrupt)

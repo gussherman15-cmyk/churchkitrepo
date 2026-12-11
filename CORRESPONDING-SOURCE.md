@@ -5,6 +5,28 @@ download must be accompanied by the source access required by the applicable
 licences. This document describes the release procedure; it is not a statement
 that every existing binary release has complete source provision.
 
+## Distribution scope for 0.6.0
+
+Version 0.6.0 is an **application-update-only release** for existing
+updater-enabled ChurchKit 0.4.x/0.5.0 installations. Its committed package
+metadata declares `churchkitDistribution.releaseKind` as `application-update`.
+It distributes the signed application update, its signed JSON envelope, the
+exact application source snapshot, source reports and release checksums.
+
+It does not distribute a Windows runtime, full Windows ZIP, 0.3.0 bridge ZIP,
+media-tool executables or component source ZIPs. The runtime and media tools
+already installed on the user's computer are reused without modification.
+The release verifier restricts the allowed artifacts and checks that the
+signed application matches the committed source; changing the release-kind
+label does not authorise including otherwise unverified binaries.
+
+The media-source records below remain incomplete. Their absence from this
+release's binary payload does not make those records complete, fix prior
+source provision, or approve a future full bundled distribution. A `full`
+release retains the exact component-source requirements and binary/source
+checks described below. An older package without an explicit release kind is
+treated as `full` by the release tooling.
+
 ## Application source
 
 `scripts/prepare-source-release.py prepare` creates
@@ -14,9 +36,10 @@ code, the lockfile, build scripts, licence notices and build instructions, with
 a file-by-file SHA-256 inventory. It includes neither Git history nor local
 private keys, user data, build outputs, downloaded executables or node_modules.
 
-Publish these source assets beside the matching Windows binary assets. The
+Publish these source assets beside the matching signed application update and
+any Windows binary assets included in the same distribution. The
 release page must point clearly to the application source and required
-third-party source bundles, with equivalent download access and no extra
+third-party source bundles for binaries it actually distributes, with equivalent download access and no extra
 charge. Preserve availability while distributing the binaries. GitHub's
 automatic source link alone is not a substitute for sources absent from this
 repository. A private development repository is compatible with providing
@@ -48,7 +71,8 @@ not the release's own completed online source-delivery arrangement.
 The practical options are to obtain and preserve the exact missing materials,
 replace a binary with a build whose complete sources are available and verified,
 or change a future distribution to let users install that tool independently.
-The current packaging has not silently removed or replaced media features.
+The 0.6.0 update keeps media features using the existing installed binaries;
+it does not package those binaries again.
 
 The core yt-dlp tarball was downloaded and inspected on 11 December 2026. Its
 6,032,978 bytes match the upstream SHA-256, and its version file identifies
@@ -176,11 +200,21 @@ python scripts/prepare-source-release.py prepare --commit FULL_COMMIT --output d
 python scripts/prepare-source-release.py check --directory dist/source-release --app-dir dist/win-unpacked
 ```
 
-`prepare` reports unresolved source materials and still creates a reviewable
-application snapshot. `check` exits nonzero for incomplete component sources,
-a worktree preview, a mismatched commit/version or a changed archive/binary.
-Run it before publishing binary assets. Local development and application
-testing do not require complete redistribution source bundles.
+The commands derive the distribution scope from the committed package metadata
+and record it in both the source report and archive inventory. For
+`application-update`, they prepare and verify the application source without
+claiming to supply or certify source for unchanged tools on a user's computer.
+No component source ZIPs are included in that release.
+
+For `full`, `prepare` reports unresolved component-source materials and still
+creates a reviewable application snapshot. `check` exits nonzero if those
+materials remain incomplete. Both scopes reject a worktree preview, a
+mismatched commit/version, changed source bytes or a conflicting release scope.
+The package publisher additionally checks the signed application against its
+source and validates the artifacts actually distributed. Full releases also
+verify bundled binary identities against the component inventory. Run these
+checks before publication. Local development and application testing do not
+require complete redistribution source bundles.
 
 ## Licence references
 

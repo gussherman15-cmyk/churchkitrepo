@@ -9,11 +9,13 @@ the applicable notices embedded in `public/modules/versecue.html`.
 
 ## Desktop runtime
 
-Electron 45.7.0 is distributed with its upstream license and Chromium third-party notices included by Electron's Windows package. Source: https://github.com/electron/electron/tree/v45.7.0 . electron-builder 26.18.0 is a build-time tool; https://github.com/electron-userland/electron-builder . See their upstream licensing for each component.
+The existing Windows runtime uses Electron 45.7.0 with its upstream license and Chromium third-party notices included by Electron's Windows package. The 0.6.0 application-only update retains that installed runtime and distributes no new Electron runtime copy. Source: https://github.com/electron/electron/tree/v45.7.0 . electron-builder 26.18.0 is a build-time tool; https://github.com/electron-userland/electron-builder . See their upstream licensing for each component.
 
 ## Media engine
 
-The Windows application bundles these standalone tools outside `app.asar`:
+Existing Windows installations use these standalone tools outside `app.asar`.
+The 0.6.0 application-only update keeps the installed copies unchanged and does
+not include these executables in its release assets:
 
 - **yt-dlp 2026.12.06**, official Windows x64 executable. The official executable incorporates third-party code and is GPL-3.0-or-later as described by upstream, even though core source uses the Unlicense. Source: https://github.com/yt-dlp/yt-dlp/tree/2026.12.06 . Upstream distributions, checksums, license and third-party notices are recorded in `tools/manifest.json` and `tools/licenses/`.
 - **Deno 2.9.9**, MIT, with separately licensed third-party components. Source: https://github.com/denoland/deno/tree/v2.9.9 . Included license copies cover Deno and major third-party notices supplied upstream.
@@ -35,3 +37,8 @@ distribution, whether free or paid, must satisfy each applicable licence.
 Preserve these notices and publish the matching required source assets beside
 the binary downloads. A GPL grant for ChurchKit does not remove those
 third-party obligations.
+
+For the application-only 0.6.0 release, the source inventory covers the
+application actually supplied; it does not mark the absent media binaries'
+incomplete source records as complete. A future full distribution including
+those binaries remains subject to their matching source/build requirements.

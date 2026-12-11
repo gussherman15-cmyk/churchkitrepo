@@ -99,5 +99,8 @@
     "dataSchemaVersion": 1,
     "releaseSequence": 6000
   },
-  "license": "GPL-3.0-or-later"
+  "license": "GPL-3.0-or-later",
+  "churchkitDistribution": {
+    "releaseKind": "application-update"
+  }
 }

@@ -4,6 +4,11 @@ This snapshot contains the editable application files, dependency lockfile,
 tests, packaging scripts and public update-trust configuration for its exact
 release. No Git history or publisher private keys are required to run the app.
 
+Version 0.6.0 is distributed as an application update for existing compatible
+installations. Its source includes the full application and development/build
+scripts even though the release contains no Windows runtime, full Windows ZIP,
+bridge ZIP or media-tool executables.
+
 ## Run an editable copy
 
 Use the Node.js version pinned in `.github/workflows/release.yml` (currently
@@ -25,8 +30,9 @@ Source files under `public/` are used directly, without a minification step.
 
 ## Media tools
 
-`tools/manifest.json` identifies the exact upstream binaries used by the full
-Windows distribution. To obtain and verify them in a development environment:
+`tools/manifest.json` identifies the upstream media binaries used by existing
+Windows installations. Version 0.6.0 reuses those installed tools and does not
+distribute new copies. To obtain and verify them for local media development:
 
 ```powershell
 node scripts/fetch-windows-tools.cjs
@@ -80,6 +86,31 @@ installer/full folder built with your own key is sufficient to install and run
 modified code. No activation key or publisher permission is required by the
 application licence.
 
+The existence of a local build does not make it a publishable full
+distribution. If it contains media binaries, the matching complete component
+source bundles must pass the full-release checks before redistribution.
+
+## Build an application-update release
+
+For the 0.6.0 distribution, `package.json` declares
+`churchkitDistribution.releaseKind` as `application-update`. Build and sign the
+application with the matching key, then package the exact committed source:
+
+```powershell
+npm run build:win
+npm run build:update -- --notes release-notes/0.6.0.md
+$churchkitSourceCommit = git rev-parse HEAD
+python scripts/package-release.py package --tag v0.6.0 --commit $churchkitSourceCommit --notes release-notes/0.6.0.md
+```
+
+The Windows build folder is staging input only. The release directory contains
+the signed application update and JSON envelope, application source ZIP, source
+report/availability notice, release manifest and checksums. The publisher
+checks the signed application against that source. It does not include the
+staging runtime, a bridge package, media-tool binaries or component source ZIPs.
+Use your own key/trust configuration for modified builds; an official installed
+runtime will not accept an update signed with an unrelated key.
+
 ## Source snapshots for a release
 
 In a Git checkout, create a source snapshot from the exact build commit:
@@ -89,9 +120,11 @@ python scripts/prepare-source-release.py prepare --commit FULL_40_CHARACTER_COMM
 python scripts/prepare-source-release.py check --directory dist/source-release --app-dir dist/win-unpacked
 ```
 
-The first command can prepare an application source archive while third-party
-source materials remain incomplete. The second is a distribution gate and
-fails until the required matching source bundles are supplied. A `--worktree`
-preview is available for reviewing uncommitted changes; it is explicitly not
-publishable. See `CORRESPONDING-SOURCE.md` for the component-bundle format and
-the current unresolved materials.
+The commands read the distribution kind from the committed package metadata
+and verify it against the report and archive. Application-update scope requires
+the exact application source and contains no component source ZIPs. A `full`
+release requires the complete source/build bundles matching every included GPL
+media executable; the current unresolved bundles continue to block that route.
+A `--worktree` preview is available for reviewing uncommitted changes; it is
+explicitly not publishable. See `CORRESPONDING-SOURCE.md` for the component-bundle
+format and the current unresolved materials.
