@@ -1,5 +1,5 @@
 .ck-screen,.ck-screen *{box-sizing:border-box}
-.ck-screen{position:relative;width:1920px;height:1080px;overflow:hidden;isolation:isolate;background:#000;color:#f0f2f4;font-family:"Segoe UI",sans-serif;line-height:1.22;user-select:none;pointer-events:none}
+.ck-screen{position:relative;width:1920px;height:1080px;overflow:hidden;isolation:isolate;background:#000;color:#f0f2f4;font-family:"Kumbh Sans","Segoe UI",sans-serif;line-height:1.22;user-select:none;pointer-events:none}
 .ck-object{position:absolute;overflow:hidden;margin:0;padding:0;border:0}
 .ck-object[hidden],.ck-screen [hidden]{display:none!important}
 .ck-text{display:flex;flex-direction:column}

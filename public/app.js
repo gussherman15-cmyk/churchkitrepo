@@ -16,7 +16,7 @@ async function request(path,body,method){
 }
 window.ChurchKitBridge={request,getSettings:async()=>settings,notify:toast,showScripture,hideScripture,selectChromeExecutable:()=>window.churchkitDesktop?.selectChromeExecutable?.(),getAudienceState:()=>({mode:outputState.mode,reference:outputState.reference||''}),printHTML:async html=>{
  if(window.churchkitDesktop)return window.churchkitDesktop.printHTML(html);
- const frame=document.createElement('iframe');frame.style.display='none';document.body.append(frame);frame.srcdoc=html;await new Promise(resolve=>frame.onload=resolve);frame.contentWindow.print();setTimeout(()=>frame.remove(),60000);return true;
+ const popup=window.open('','_blank');if(!popup)throw new Error('Allow pop-ups to open the print preview in your browser.');popup.document.open();popup.document.write(html);popup.document.close();popup.focus();return true;
 }};
 function go(view,layoutMode){
  if(!['overview','scripture','election','media','presenter','layouts','settings'].includes(view))return;
@@ -108,9 +108,9 @@ function updateCountingControls(){
  button.disabled=publicationBusy||(!visible&&(!sessionLoaded||!!lastSaveError));
  $('#counting-toggle-label').textContent=publicationBusy?'Updating screen…':visible?'Hide counting':'Show counting';
  $('#counting-toggle-state').textContent=visible?'On':'Off';
- $('#counting-help').textContent=visible?'Each saved count updates the audience screen.':'Counts are private. Turning this off shows your waiting screen.';
+ $('#counting-help').textContent=visible?'Live counting is on. Saved vote totals are visible on the audience screen.':'Live vote counts are private while counting is off. Turn it on only when ready to show totals.';
  const error=countingState.error;
- const message=error||(visible?'Live counts are on. +1 updates the screen.':outputState.mode==='counting'?'Waiting screen shown. Names and totals are hidden.':outputState.mode==='scripture'?'Scripture is on the audience screen.':outputState.mode==='blank'?'Audience screen is blank. Counting is off.':'Counting is off.');
+ const message=error||(visible?'Live counts are visible to the audience. Saved changes update the screen.':outputState.mode==='counting'?'Waiting screen shown. Names and totals are hidden.':outputState.mode==='scripture'?'Scripture is on the audience screen.':outputState.mode==='blank'?'Audience screen is blank. Counting is off.':'Counting is off.');
  setStatus('#counting-status',message,!!error);
 }
 function acceptCounting(value){if(!value)return;countingState={visible:value.visible===true,error:typeof value.error==='string'?value.error:null};displayOutputStatus();}
