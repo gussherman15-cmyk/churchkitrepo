@@ -1,6 +1,6 @@
 {
   "name": "churchkit",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "ChurchKit Windows desktop: VerseCue, VoteCue, MediaCue, ProPresenter and custom screen layouts",
   "private": true,
   "main": "desktop/main.cjs",
@@ -18,7 +18,7 @@
     "postbuild:win:folder": "node scripts/prepare-updater-build.cjs && npm run check:package",
     "build:win:folder": "electron-builder --win --x64 --dir --publish never",
     "build:win:installer": "electron-builder --prepackaged dist/win-unpacked --win nsis --x64 --publish never",
-    "prebuild:win:installer": "npm run build:win",
+    "prebuild:win:installer": "npm run check:package",
     "postbuild:win:installer": "npm run check:package",
     "build:update": "node scripts/build-update.cjs"
   },
@@ -49,15 +49,20 @@
       "LICENSE",
       "LICENSING.md",
       "CORRESPONDING-SOURCE.md",
-      "BUILDING-FROM-SOURCE.md"
+      "BUILDING-FROM-SOURCE.md",
+      "tools/manifest.json"
     ],
     "extraResources": [
       {
-        "from": "tools",
-        "to": "tools",
+        "from": "tools/licenses",
+        "to": "tools/licenses",
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "tools/README.md",
+        "to": "tools/README.md"
       },
       {
         "from": "build/icon.ico",
@@ -73,7 +78,7 @@
       "artifactName": "ChurchKit-${version}-Setup-x64.${ext}"
     },
     "nsis": {
-      "oneClick": true,
+      "oneClick": false,
       "perMachine": false,
       "packElevateHelper": false,
       "createDesktopShortcut": true,
@@ -82,17 +87,18 @@
       "deleteAppDataOnUninstall": false,
       "runAfterFinish": true,
       "artifactName": "ChurchKit-${version}-Setup-x64.${ext}",
-      "differentialPackage": false
+      "differentialPackage": false,
+      "allowToChangeInstallationDirectory": true
     }
   },
   "churchkitUpdate": {
     "baseRuntimeId": "churchkit-win-x64-e45.7.0-b1",
     "bootstrapApi": 1,
     "dataSchemaVersion": 1,
-    "releaseSequence": 6001
+    "releaseSequence": 6002
   },
   "license": "GPL-3.0-or-later",
   "churchkitDistribution": {
-    "releaseKind": "application-update"
+    "releaseKind": "installer-external-media"
   }
 }
