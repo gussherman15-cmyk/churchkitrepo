@@ -126,3 +126,26 @@ test('transparent screen backgrounds survive validation without changing existin
   layouts.counting.background = 'rgba(0,0,0,0)';
   assert.throws(() => Layouts.validateLayouts(layouts), /colour|color|hex/i);
 });
+
+test('new layouts use black backgrounds, Kumbh Sans, and leader-relative vote scaling by default', () => {
+  const library = Layouts.defaultLayouts();
+  for (const mode of Layouts.MODES) {
+    assert.equal(library[mode].background, '#000000');
+    for (const item of library[mode].elements) {
+      if (item.type === 'text' || item.type === 'bars') assert.equal(item.fontFamily, 'Kumbh Sans');
+    }
+  }
+  assert.ok(Layouts.FONT_FAMILIES.includes('Kumbh Sans'));
+  assert.equal(library.results.elements.find(item => item.type === 'bars').scaleMode, 'leader');
+});
+test('vote bar scaling supports leader and turnout comparisons, and validates the selected mode', () => {
+  const library = Layouts.defaultLayouts(), bars = library.results.elements.find(item => item.type === 'bars');
+  bars.scaleMode = 'turnout';
+  assert.equal(Layouts.validateLayouts(library).results.elements.find(item => item.type === 'bars').scaleMode, 'turnout');
+  bars.scaleMode = 'leader';
+  assert.equal(Layouts.validateLayouts(library).results.elements.find(item => item.type === 'bars').scaleMode, 'leader');
+  delete bars.scaleMode;
+  assert.equal(Layouts.validateLayouts(library).results.elements.find(item => item.type === 'bars').scaleMode, 'leader');
+  bars.scaleMode = 'unknown';
+  assert.throws(() => Layouts.validateLayouts(library), /bar scaling/);
+});

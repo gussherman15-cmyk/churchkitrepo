@@ -10,7 +10,7 @@
   const px = value => value + 'px';
   const numericVotes = value => Math.round(clamp(value, 0, 1000000000));
   function font(value) {
-    const name = Layouts.FONT_FAMILIES.includes(value) ? value : 'Segoe UI';
+    const name = Layouts.FONT_FAMILIES.includes(value) ? value : 'Kumbh Sans';
     return '"' + name + '",' + (['Georgia', 'Times New Roman', 'Cambria'].includes(name) ? 'serif' : name === 'Consolas' ? 'monospace' : 'sans-serif');
   }
   function safeColor(value, fallback) { return typeof value === 'string' && /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(value) ? value : fallback; }
@@ -138,7 +138,9 @@
       const cellHeight = Math.min(value.height / totalRows, chosenSize * (roles ? 4.6 : 3.8));
       const offsetTop = Math.max(0, (value.height - cellHeight * totalRows) / 2);
       const size = Math.min(chosenSize, Math.max(10, (cellHeight - 12) / (roles ? 2.8 : 2.1)));
-      const maximum = snapshot.membersPresent > 0 ? snapshot.membersPresent : Math.max(1, ...rows.map(candidate => numericVotes(candidate.votes))), required = threshold(snapshot);
+      const leadingVotes = Math.max(0, ...rows.map(candidate => numericVotes(candidate.votes)));
+      const maximum = value.scaleMode === 'turnout' ? (snapshot.membersPresent > 0 ? snapshot.membersPresent : Math.max(1, leadingVotes)) : Math.max(1, leadingVotes);
+      const required = threshold(snapshot);
       const allKeys = new Set(rows.map((candidate, index) => String(candidate.id ?? 'candidate-' + index)));
       const visibleKeys = new Set(); node.style.fontFamily = font(value.fontFamily);
       const palette = {
@@ -186,7 +188,7 @@
       if (mode === 'blank') {
         root.style.backgroundColor = '#000000'; for (const record of objects.values()) disposeObject(record); objects.clear(); previous = current; return {...current};
       }
-      root.style.backgroundColor = layout?.background === 'transparent' ? 'transparent' : safeColor(layout?.background, '#101214');
+      root.style.backgroundColor = layout?.background === 'transparent' ? 'transparent' : safeColor(layout?.background, '#000000');
       const values = Array.isArray(layout?.elements) ? layout.elements.slice(0, 40) : [], used = new Set(), rows = candidates(snapshot);
       for (let index = 0; index < values.length; index++) {
         const value = values[index]; if (!value || !['text', 'image', 'shape', 'bars'].includes(value.type) || typeof value.id !== 'string' || used.has(value.id)) continue;
