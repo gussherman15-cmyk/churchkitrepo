@@ -119,7 +119,7 @@ test('sample counting and scripture screens do not carry candidate tallies', () 
 
 test('transparent screen backgrounds survive validation without changing existing opaque layouts', () => {
   const layouts = Layouts.defaultLayouts();
-  assert.equal(layouts.results.background, '#101214');
+  assert.equal(layouts.results.background, '#000000');
   for (const mode of Layouts.MODES) layouts[mode].background = 'transparent';
   const validated = Layouts.validateLayouts(layouts);
   for (const mode of Layouts.MODES) assert.equal(validated[mode].background, 'transparent');
