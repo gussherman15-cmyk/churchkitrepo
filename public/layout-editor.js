@@ -400,7 +400,7 @@
       const item = selected();
       if (!item) {
         const empty = el('div', {class: 'le-inspector-empty'});
-        empty.append(el('h3', {}, 'Select an object'), el('p', {}, 'Click an object on the screen or choose one in Layers. Drag its edges to resize it.'));
+        empty.append(el('h3', {}, 'Select an object'), el('p', {}, 'Select text, an image or a shape on the canvas or in Layers. Drag to move, use handles to resize, or select an object to find centring controls. Grid and snap options are above the preview.'));
         nodes.inspector.append(empty); return;
       }
       const heading = el('div', {class: 'le-selected-heading'});
@@ -709,7 +709,7 @@
     function build() {
       host.classList.add('churchkit-layout-editor');
       const intro = el('div', {class: 'le-intro'}), description = el('div');
-      description.append(el('h2', {}, 'Screen layouts'), el('p', {}, 'Design your audience screens. Preview changes stay private until you save.'));
+      description.append(el('h2', {}, 'Screen layouts'), el('p', {}, 'Design your audience screens. Changes remain private until you select Save layout.'));
       const saveArea = el('div', {class: 'le-save-area'}); nodes.status = el('span', {class: 'le-save-status', role: 'status'}, 'Loading layouts…');
       nodes.save = button('Save layout', 'le-save', save, 'le-button le-primary'); nodes.save.disabled = true;
       saveArea.append(nodes.status, nodes.save); intro.append(description, saveArea);
@@ -743,7 +743,7 @@
       nodes.gridToggle.addEventListener('change', () => { gridVisible = nodes.gridToggle.checked; updateGrid(); });
       nodes.gridSize.addEventListener('change', () => { gridSize = Number(nodes.gridSize.value); updateGrid(); });
       snapToolbar.append(snapLabel, gridLabel, sizeLabel);
-      nodes.frame = el('div', {class: 'le-stage-frame', id: 'le-canvas', tabindex: 0, role: 'region', 'aria-label': 'Screen canvas. Select objects, drag to move, use arrow keys to adjust or Delete to remove.'});
+      nodes.frame = el('div', {class: 'le-stage-frame', id: 'le-canvas', tabindex: 0, role: 'region', 'aria-label': 'Screen canvas. Select objects, drag to move, use arrow keys to adjust or Delete to remove. Grid snapping can be switched off.'});
       nodes.stage = el('div', {class: 'le-stage'}); nodes.renderHost = el('div', {class: 'le-render-host'}); nodes.grid = el('div', {class: 'le-alignment-grid', 'aria-hidden': 'true'}); nodes.guides = el('div', {class: 'le-alignment-guides', 'aria-hidden': 'true'}); nodes.overlay = el('div', {class: 'le-selection-overlay'}); nodes.stage.append(nodes.renderHost, nodes.grid, nodes.guides, nodes.overlay); nodes.frame.append(nodes.stage); updateGrid();
       nodes.frame.addEventListener('pointerdown', pointerDown); nodes.frame.addEventListener('pointermove', pointerMove); nodes.frame.addEventListener('pointerup', pointerUp); nodes.frame.addEventListener('pointercancel', pointerUp); nodes.frame.addEventListener('blur', keyUp);
       const beneath = el('div', {class: 'le-canvas-footer'}); nodes.previewNote = el('p', {class: 'le-help'}); nodes.pagination = el('div', {class: 'le-pagination'}); nodes.pageLabel = el('span', {class: 'le-muted'});
