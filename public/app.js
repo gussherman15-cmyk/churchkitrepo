@@ -108,9 +108,9 @@ function updateCountingControls(){
  button.disabled=publicationBusy||(!visible&&(!sessionLoaded||!!lastSaveError));
  $('#counting-toggle-label').textContent=publicationBusy?'Updating screen…':visible?'Hide counting':'Show counting';
  $('#counting-toggle-state').textContent=visible?'On':'Off';
- $('#counting-help').textContent=visible?'Waiting screen visible. Vote counts remain private until you publish the results.':'Vote counts stay private. Turn on the waiting screen when the audience should see that counting is in progress.';
+ $('#counting-help').textContent=visible?'Live counting is on. Saved vote totals are visible on the audience screen.':'Live vote counts are private while counting is off. Turn it on only when ready to show totals.';
  const error=countingState.error;
- const message=error||(visible?'Waiting screen is live. Vote totals are not visible.':outputState.mode==='counting'?'Waiting screen shown. Names and totals are hidden.':outputState.mode==='scripture'?'Scripture is on the audience screen.':outputState.mode==='blank'?'Audience screen is blank. Counting is off.':'Counting is off.');
+ const message=error||(visible?'Live counts are visible to the audience. Saved changes update the screen.':outputState.mode==='counting'?'Waiting screen shown. Names and totals are hidden.':outputState.mode==='scripture'?'Scripture is on the audience screen.':outputState.mode==='blank'?'Audience screen is blank. Counting is off.':'Counting is off.');
  setStatus('#counting-status',message,!!error);
 }
 function acceptCounting(value){if(!value)return;countingState={visible:value.visible===true,error:typeof value.error==='string'?value.error:null};displayOutputStatus();}
