@@ -16,7 +16,7 @@ async function request(path,body,method){
 }
 window.ChurchKitBridge={request,getSettings:async()=>settings,notify:toast,showScripture,hideScripture,selectChromeExecutable:()=>window.churchkitDesktop?.selectChromeExecutable?.(),getAudienceState:()=>({mode:outputState.mode,reference:outputState.reference||''}),printHTML:async html=>{
  if(window.churchkitDesktop)return window.churchkitDesktop.printHTML(html);
- const frame=document.createElement('iframe');frame.style.display='none';document.body.append(frame);frame.srcdoc=html;await new Promise(resolve=>frame.onload=resolve);frame.contentWindow.print();setTimeout(()=>frame.remove(),60000);return true;
+ const popup=window.open('','_blank');if(!popup)throw new Error('Allow pop-ups to open the print preview in your browser.');popup.document.open();popup.document.write(html);popup.document.close();popup.focus();return true;
 }};
 function go(view,layoutMode){
  if(!['overview','scripture','election','media','presenter','layouts','settings'].includes(view))return;
