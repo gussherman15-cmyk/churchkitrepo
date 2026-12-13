@@ -48,6 +48,7 @@
    this.bind();this.render();return this;
   }
   bind(){
+   this.bindDownload();
    const file=this.$('#bible-import-files');
    if(file)file.onchange=()=>{const files=Array.from(file.files||[]);file.value='';void this.readFiles(files);};
    const choose=this.$('#bible-import-button');if(choose)choose.onclick=()=>file?.click();
@@ -64,6 +65,49 @@
    }
    for(const selector of ['#bible-import-name','#bible-import-abbr','#bible-import-custom-language']){const field=this.$(selector);if(field)field.oninput=()=>this.clearImport();}
    const example=this.$('#bible-import-example');if(example)example.onclick=()=>this.downloadFile('ChurchKit-Bible-template.json',JSON.stringify({format:'versecue-bible',version:1,metadata:{name:'My authorised translation',abbreviation:'MYB',language:'en',bookNames:{'43':'John'},bookAliases:{'43':['John','Jn']},copyright:'Add the source attribution and permission notice here.'},verses:[{book:43,chapter:3,verse:16,text:'Replace this placeholder with verse text you are authorised to use.'}]},null,2));
+  }
+  bindDownload(){
+   const anchor=this.$('#bible-import-button');if(!anchor||this.$('#bible-download-url'))return;
+   const panel=this.document.createElement('section');panel.className='bible-download-panel';
+   const title=this.document.createElement('h4');title.textContent='Download a Bible from a direct file link';
+   const hint=this.document.createElement('p');hint.textContent='Paste an HTTPS link to an authorised JSON, USFM or USX Bible file. The provider must permit browser downloads (CORS). Review the translation before installing; downloaded text remains on this computer.';
+   const input=this.document.createElement('input');input.id='bible-download-url';input.type='url';input.placeholder='https://example.org/translation.json';input.setAttribute('aria-label','Direct Bible file URL');
+   const button=this.document.createElement('button');button.id='bible-download-button';button.type='button';button.className='small-button';button.textContent='Download Bible';
+   button.onclick=()=>void this.downloadBible(input.value).catch(error=>this.error(error));
+   panel.append(title,hint,input,button);anchor.parentNode.insertBefore(panel,anchor);
+  }
+  async downloadBible(address,{fetcher=globalThis.fetch}={}){
+   if(this.installing||this.editing||this.removingId)throw new Error('Finish the current Bible operation first.');
+   let url;try{url=new URL(String(address||'').trim());}catch{throw new Error('Enter a valid direct HTTPS Bible file URL.');}
+   if(url.protocol!=='https:'||url.username||url.password)throw new Error('Only HTTPS Bible downloads without embedded credentials are supported.');
+   if(!/\.(json|usfm|sfm|usx|xml)$/i.test(url.pathname))throw new Error('Use a direct JSON, USFM or USX/XML file link.');
+   if(typeof fetcher!=='function')throw new Error('Browser download support is unavailable.');
+   this.installing=true;this.clearImport();this.status('Downloading Bible file…');this.renderControls();
+   const controller=new AbortController();
+   try{
+    const response=await fetcher(url.href,{signal:controller.signal,credentials:'omit',redirect:'follow',cache:'no-store'});
+    if(!response.ok)throw new Error('Bible download failed (HTTP '+response.status+').');
+    if(response.url){const final=new URL(response.url);if(final.protocol!=='https:'||final.username||final.password)throw new Error('The Bible download redirected to an unsafe URL.');}
+    const limit=32*1024*1024;
+    if(Number(response.headers?.get('content-length'))>limit)throw new Error('The Bible download exceeds the 32 MB limit.');
+    if(!response.body?.getReader)throw new Error('This browser cannot safely stream the Bible download.');
+    const reader=response.body.getReader(),chunks=[];let size=0;
+    while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>limit){await reader.cancel();throw new Error('The Bible download exceeds the 32 MB limit.');}chunks.push(value);}
+    const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+    const filename=decodeURIComponent(url.pathname.split('/').pop()||'download.json');
+    const selection=this.$('#bible-import-language')?.value,chosen=selection==='custom'?this.$('#bible-import-custom-language')?.value:selection,options={books:this.books,filename};
+    if(chosen)options.language=chosen;
+    if(selection==='custom'&&!BibleImport.language(chosen))throw new Error('Enter a valid language code before downloading.');
+    const name=this.$('#bible-import-name')?.value?.trim(),abbreviation=this.$('#bible-import-abbr')?.value?.trim();
+    if(name)options.name=name;if(abbreviation)options.abbreviation=abbreviation;
+    const result=BibleImport.parseFiles([{name:filename,text:new TextDecoder('utf-8',{fatal:true}).decode(bytes)}],options);
+    this.pendingImport=result;
+    this.$('#bible-import-summary').textContent=result.metadata.name+' · '+BibleImport.languageName(result.metadata.language)+' · '+result.stats.books+' books · '+result.verses.length.toLocaleString()+' verses'+(result.warnings.length?' · '+result.warnings.join(' '):'');
+    this.$('#bible-import-sample').textContent=result.verses[0].text;this.$('#bible-import-preview').hidden=false;
+    this.status('Bible downloaded and validated. Review it, then choose Install translation.');
+    return result;
+   }catch(error){if(error instanceof TypeError)throw new Error('The Bible provider blocked browser downloads (CORS) or the network is unavailable. Download the file manually and use Choose Bible files.');throw error;}
+   finally{controller.abort();this.installing=false;this.renderControls();}
   }
   metadata(id){return this.installed.find(row=>row.id===id);}
   languages(){return [...new Set(this.installed.map(row=>row.language))];}
@@ -90,7 +134,7 @@
    const busy=this.editing||this.installing||!!this.removingId;
    for(const select of this.document?.querySelectorAll('[data-bible-language]')||[])select.disabled=busy||!this.canActivate();
    const note=this.$('#bible-active-note');if(note)note.textContent=!this.canActivate()?'Stop recording before changing the active translation.':this.activeLanguages().length?'Selected translations are available for search and matching. Local book names require imported bookNames or bookAliases; spoken-number and navigation commands support English and Romanian.':'No Bible is selected. Speech transcription still works. Install or select a Bible to search and match verses.';
-   for(const id of ['bible-import-button','bible-install-import']){const button=this.$('#'+id);if(button)button.disabled=busy;}
+   for(const id of ['bible-import-button','bible-install-import','bible-download-button']){const button=this.$('#'+id);if(button)button.disabled=busy;}
    for(const button of this.document?.querySelectorAll('[data-remove-bible]')||[]){const meta=this.metadata(button.dataset.removeBible);button.disabled=busy||!!(meta&&this.active[meta.language]===meta.id&&!this.canActivate());button.textContent=button.dataset.removeBible===this.removingId?'Removing…':'Remove';}
   }
   render(){
