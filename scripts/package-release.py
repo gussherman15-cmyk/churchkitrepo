@@ -409,6 +409,9 @@ def github_json(endpoint: str, *, missing_ok: bool = False) -> dict | list | Non
     return json.loads(result.stdout)
 
 
+CREATED_RELEASE_IDS: dict[tuple[str, str], int] = {}
+
+
 def find_release(repository: str, tag: str, *, missing_ok: bool = False) -> dict | None:
     def checked(value: dict, release_id: int | None = None) -> dict:
         if not isinstance(value, dict) or value.get("tag_name") != tag or type(value.get("id")) is not int or value["id"] < 1 or type(value.get("draft")) is not bool:
@@ -417,6 +420,9 @@ def find_release(repository: str, tag: str, *, missing_ok: bool = False) -> dict
             raise RuntimeError("The release identity changed during lookup.")
         return value
 
+    created_id = CREATED_RELEASE_IDS.get((repository, tag))
+    if created_id is not None:
+        return checked(github_json(f"repos/{repository}/releases/{created_id}"), created_id)
     published = github_json(f"repos/{repository}/releases/tags/{tag}", missing_ok=True)
     if published is not None:
         return checked(published)
@@ -583,7 +589,17 @@ def publish_assets(arguments: argparse.Namespace) -> dict:
             expected = next(item for item in descriptors if item["name"] == asset["name"])
             verify_existing_asset(repository, tag, asset, expected)
     else:
-        run(["gh", "release", "create", tag, "--repo", repository, "--draft", "--verify-tag", "--title", "ChurchKit " + version, "--notes-file", str(notes)])
+        # Creating through REST returns the immutable release ID immediately.
+        # GitHub's list/tag endpoints can temporarily omit newly created drafts.
+        # Keep all subsequent checks tied to this exact ID rather than trusting
+        # eventual consistency of draft listing.
+        created = run(["gh", "api", "--method", "POST", f"repos/{repository}/releases",
+                       "-f", "tag_name=" + tag, "-f", "name=ChurchKit " + version,
+                       "-F", "draft=true", "-f", "body=" + notes.read_text(encoding="utf-8")])
+        response = json.loads(created.stdout)
+        if response.get("tag_name") != tag or type(response.get("id")) is not int or response.get("draft") is not True:
+            raise RuntimeError("GitHub did not confirm the identity of the new draft release.")
+        CREATED_RELEASE_IDS[(repository, tag)] = response["id"]
         existing = find_release(repository, tag)
 
     def require_draft() -> dict:
