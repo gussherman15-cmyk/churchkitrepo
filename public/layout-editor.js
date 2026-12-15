@@ -394,13 +394,13 @@
       backgroundRow.append(transparentLabel, el('p', {class: 'le-help'}, 'Use this with an OBS browser source, transparent PNG, or other compositing workflow. The editor still shows a dark canvas for visibility.'));
       screen.append(backgroundRow);
       transparentInput.addEventListener('change', () => run(() => mutate('Change background transparency', current => {
-        current.background = transparentInput.checked ? 'transparent' : '#101214';
+        current.background = transparentInput.checked ? 'transparent' : '#000000';
       })));
       if (!transparent) colorField('Background colour', layout().background, value => { layout().background = value; }, screen, 'le-background');
       const item = selected();
       if (!item) {
         const empty = el('div', {class: 'le-inspector-empty'});
-        empty.append(el('h3', {}, 'Select an object'), el('p', {}, 'Click an object on the screen or choose one in Layers. Drag its edges to resize it.'));
+        empty.append(el('h3', {}, 'Select an object'), el('p', {}, 'Select text, an image or a shape on the canvas or in Layers. Drag to move, use handles to resize, or select an object to find centring controls. Grid and snap options are above the preview.'));
         nodes.inspector.append(empty); return;
       }
       const heading = el('div', {class: 'le-selected-heading'});
@@ -460,6 +460,8 @@
       const grid = el('div', {class: 'le-field-grid'}); bars.append(grid);
       numberField('Text size (px)', item.fontSize, 12, 96, value => { item.fontSize = value; }, grid, {id: 'le-bars-size'});
       selectField('Columns', item.columns, [['1', 'One'], ['2', 'Two']], value => { item.columns = Number(value); }, grid, 'le-columns');
+      selectField('Bar comparison', item.scaleMode || 'leader', [['leader', 'Relative to leader (recommended)'], ['turnout', 'Relative to voters present']], value => { item.scaleMode = value; }, bars, 'le-bars-scale');
+      bars.append(el('p', {class: 'le-help'}, 'Leader mode fills the highest vote bar to 100% and scales everyone else proportionally, including across result pages. Vote percentages still reflect the number of voters present.'));
       numberField('Candidates per page', item.pageSize, 1, model.MAX_CANDIDATES_PER_PAGE, value => { item.pageSize = value; }, bars, {integer: true, id: 'le-page-size'});
       checkbox('Show percentages', item.showPercent, value => { selected().showPercent = value; }, bars, 'le-show-percent');
       checkbox('Show candidate roles', item.showRoles, value => { selected().showRoles = value; }, bars, 'le-show-roles');
@@ -501,9 +503,9 @@
       ensureRoom();
       const id = uid(), offset = (layout().elements.length % 6) * 24;
       let item = {id, type, x: 240 + offset, y: 240 + offset, width: 960, height: 140, opacity: 1, hidden: false};
-      if (type === 'text') item = {...item, text: binding ? '' : 'Your text', ...(binding ? {binding} : {}), fontFamily: 'Segoe UI', fontSize: 56, fontWeight: '600', color: '#f0f2f4', align: 'left', verticalAlign: 'middle', ...(binding === 'verse' ? {height: 420, fontSize: 60} : {})};
+      if (type === 'text') item = {...item, text: binding ? '' : 'Your text', ...(binding ? {binding} : {}), fontFamily: 'Kumbh Sans', fontSize: 56, fontWeight: '600', color: '#f0f2f4', align: 'left', verticalAlign: 'middle', ...(binding === 'verse' ? {height: 420, fontSize: 60} : {})};
       if (type === 'shape') item = {...item, width: 600, height: 260, fill: '#b8d3a6', radius: 0};
-      if (type === 'bars') item = {...item, x: 96, y: 340, width: 1728, height: 560, fontFamily: 'Segoe UI', fontSize: 30, color: '#f0f2f4', countColor: '#f0f2f4', mutedColor: '#b5bdc7', barColor: '#738b6b', reachedColor: '#b8d3a6', trackColor: '#2a3034', columns: 2, pageSize: model.MAX_CANDIDATES_PER_PAGE, showPercent: true, showRoles: true};
+      if (type === 'bars') item = {...item, x: 96, y: 340, width: 1728, height: 560, fontFamily: 'Kumbh Sans', fontSize: 30, color: '#f0f2f4', countColor: '#f0f2f4', mutedColor: '#b5bdc7', barColor: '#738b6b', reachedColor: '#b8d3a6', trackColor: '#2a3034', columns: 2, scaleMode: 'leader', pageSize: model.MAX_CANDIDATES_PER_PAGE, showPercent: true, showRoles: true};
       mutate('Add ' + type, current => { current.elements.push(item); selectedId = id; });
       nodes.frame.focus({preventScroll: true});
     }
@@ -707,7 +709,7 @@
     function build() {
       host.classList.add('churchkit-layout-editor');
       const intro = el('div', {class: 'le-intro'}), description = el('div');
-      description.append(el('h2', {}, 'Screen layouts'), el('p', {}, 'Design your audience screens. Preview changes stay private until you save.'));
+      description.append(el('h2', {}, 'Screen layouts'), el('p', {}, 'Design your audience screens. Changes remain private until you select Save layout.'));
       const saveArea = el('div', {class: 'le-save-area'}); nodes.status = el('span', {class: 'le-save-status', role: 'status'}, 'Loading layouts…');
       nodes.save = button('Save layout', 'le-save', save, 'le-button le-primary'); nodes.save.disabled = true;
       saveArea.append(nodes.status, nodes.save); intro.append(description, saveArea);
@@ -741,7 +743,7 @@
       nodes.gridToggle.addEventListener('change', () => { gridVisible = nodes.gridToggle.checked; updateGrid(); });
       nodes.gridSize.addEventListener('change', () => { gridSize = Number(nodes.gridSize.value); updateGrid(); });
       snapToolbar.append(snapLabel, gridLabel, sizeLabel);
-      nodes.frame = el('div', {class: 'le-stage-frame', id: 'le-canvas', tabindex: 0, role: 'region', 'aria-label': 'Screen canvas. Select objects, drag to move, use arrow keys to adjust or Delete to remove.'});
+      nodes.frame = el('div', {class: 'le-stage-frame', id: 'le-canvas', tabindex: 0, role: 'region', 'aria-label': 'Screen canvas. Select objects, drag to move, use arrow keys to adjust or Delete to remove. Grid snapping can be switched off.'});
       nodes.stage = el('div', {class: 'le-stage'}); nodes.renderHost = el('div', {class: 'le-render-host'}); nodes.grid = el('div', {class: 'le-alignment-grid', 'aria-hidden': 'true'}); nodes.guides = el('div', {class: 'le-alignment-guides', 'aria-hidden': 'true'}); nodes.overlay = el('div', {class: 'le-selection-overlay'}); nodes.stage.append(nodes.renderHost, nodes.grid, nodes.guides, nodes.overlay); nodes.frame.append(nodes.stage); updateGrid();
       nodes.frame.addEventListener('pointerdown', pointerDown); nodes.frame.addEventListener('pointermove', pointerMove); nodes.frame.addEventListener('pointerup', pointerUp); nodes.frame.addEventListener('pointercancel', pointerUp); nodes.frame.addEventListener('blur', keyUp);
       const beneath = el('div', {class: 'le-canvas-footer'}); nodes.previewNote = el('p', {class: 'le-help'}); nodes.pagination = el('div', {class: 'le-pagination'}); nodes.pageLabel = el('span', {class: 'le-muted'});

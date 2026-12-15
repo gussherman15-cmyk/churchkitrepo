@@ -37,3 +37,15 @@
 .le-guide-horizontal{left:0;top:539px;width:1920px;height:2px}
 .le-align-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .le-align-actions .le-button{flex:1 1 110px;min-height:34px;font-size:12px;padding:6px}
+
+/* Controls remain readable in the narrow editor column and at high zoom. */
+.le-background-options{display:grid;gap:7px;margin-top:12px}
+.le-background-options .le-help{margin:0;line-height:1.5}
+.le-inspector .le-field-label{line-height:1.4}
+.le-inspector .le-help{overflow-wrap:anywhere}
+.le-snap-toolbar{padding:9px 12px;background:#192027;border:1px solid #435058;border-radius:8px}
+.le-snap-option{min-height:34px}
+.le-align-actions .le-button{white-space:normal;text-align:center;line-height:1.3}
+.churchkit-layout-editor :focus-visible{outline:3px solid #d6f0be;outline-offset:3px}
+@media(max-width:900px){.le-snap-toolbar{gap:8px}.le-snap-option{flex-wrap:wrap}.le-align-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.churchkit-layout-editor *{scroll-behavior:auto!important;transition-duration:0ms!important}}

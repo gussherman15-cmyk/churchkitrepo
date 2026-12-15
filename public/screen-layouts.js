@@ -6,7 +6,7 @@
 })(typeof window === 'object' ? window : null, function () {
   'use strict';
   const WIDTH = 1920, HEIGHT = 1080;
-  const FONT_FAMILIES = Object.freeze(['Segoe UI', 'Arial', 'Verdana', 'Georgia', 'Trebuchet MS', 'Times New Roman', 'Calibri', 'Aptos', 'Tahoma', 'Cambria', 'Consolas', 'Bahnschrift', 'Impact']);
+  const FONT_FAMILIES = Object.freeze(['Kumbh Sans', 'Segoe UI', 'Arial', 'Verdana', 'Georgia', 'Trebuchet MS', 'Times New Roman', 'Calibri', 'Aptos', 'Tahoma', 'Cambria', 'Consolas', 'Bahnschrift', 'Impact']);
   const BINDINGS = Object.freeze(['sessionTitle', 'churchName', 'category', 'threshold', 'footer', 'reference', 'verse', 'countingMessage']);
   const MODES = Object.freeze(['results', 'counting', 'scripture']);
   const MAX_CANDIDATES_PER_PAGE = 14;
@@ -67,7 +67,7 @@
     if (value.x + value.width > WIDTH + 0.001 || value.y + value.height > HEIGHT + 0.001) fail(label + ' must fit inside the 1920 × 1080 screen.');
     if (type === 'text') {
       Object.assign(value, {text: text(input.text, '', 12000, label + ' text'),
-        fontFamily: choice(input.fontFamily, 'Segoe UI', FONT_FAMILIES, label + ' font'),
+        fontFamily: choice(input.fontFamily, 'Kumbh Sans', FONT_FAMILIES, label + ' font'),
         fontSize: number(input.fontSize, 36, 8, 240, label + ' font size'),
         fontWeight: choice(input.fontWeight, '400', ['400', '600', '700'], label + ' font weight'),
         color: color(input.color, '#f0f2f4', label + ' text colour'),
@@ -80,12 +80,13 @@
     } else if (type === 'shape') {
       Object.assign(value, {fill: color(input.fill, '#b8d3a6', label + ' fill'), radius: number(input.radius, 0, 0, 540, label + ' corner radius')});
     } else {
-      Object.assign(value, {fontFamily: choice(input.fontFamily, 'Segoe UI', FONT_FAMILIES, label + ' font'),
+      Object.assign(value, {fontFamily: choice(input.fontFamily, 'Kumbh Sans', FONT_FAMILIES, label + ' font'),
         fontSize: number(input.fontSize, 30, 12, 96, label + ' font size'),
         color: color(input.color, '#f0f2f4', label + ' name colour'), countColor: color(input.countColor, '#f0f2f4', label + ' vote colour'),
         mutedColor: color(input.mutedColor, '#b5bdc7', label + ' secondary colour'), barColor: color(input.barColor, '#738b6b', label + ' bar colour'),
         reachedColor: color(input.reachedColor, '#b8d3a6', label + ' threshold colour'), trackColor: color(input.trackColor, '#2a3034', label + ' track colour'),
         columns: choice(input.columns, 2, [1, 2], label + ' columns'),
+        scaleMode: choice(input.scaleMode, 'leader', ['leader', 'turnout'], label + ' bar scaling'),
         pageSize: number(input.pageSize, MAX_CANDIDATES_PER_PAGE, 1, MAX_CANDIDATES_PER_PAGE, label + ' candidates per page'),
         showPercent: bool(input.showPercent, true, label + ' percentages'), showRoles: bool(input.showRoles, true, label + ' roles')});
       if (!Number.isInteger(value.pageSize)) fail(label + ' candidates per page must be a whole number.');
@@ -105,27 +106,27 @@
     return result;
   }
   const label = (id, x, y, width, height, textValue, binding, fontSize, colorValue, fontWeight = '400', align = 'left') => ({
-    id, type: 'text', x, y, width, height, text: textValue, ...(binding ? {binding} : {}), fontFamily: 'Segoe UI', fontSize, color: colorValue, fontWeight, align, verticalAlign: 'middle'
+    id, type: 'text', x, y, width, height, text: textValue, ...(binding ? {binding} : {}), fontFamily: 'Kumbh Sans', fontSize, color: colorValue, fontWeight, align, verticalAlign: 'middle'
   });
   const logo = () => ({id: 'logo', type: 'image', x: 1684, y: 64, width: 140, height: 100, src: '', binding: 'logoDataUrl', fit: 'contain'});
   const DEFAULTS = validateLayouts({version: 1,
-    results: {background: '#101214', elements: [
+    results: {background: '#000000', elements: [
       {id: 'accent', type: 'shape', x: 96, y: 80, width: 72, height: 8, fill: '#b8d3a6', radius: 4},
       label('church', 96, 104, 1510, 44, '', 'churchName', 24, '#b5bdc7'), logo(),
       label('title', 96, 168, 1728, 108, 'Election results', 'sessionTitle', 62, '#f0f2f4', '600'),
       label('category', 96, 292, 1728, 40, 'ELECTION RESULTS', 'category', 22, '#b8d3a6', '600'),
-      {id: 'bars', type: 'bars', x: 96, y: 356, width: 1728, height: 548, fontSize: 30, columns: 2, pageSize: MAX_CANDIDATES_PER_PAGE, showPercent: true, showRoles: true},
+      {id: 'bars', type: 'bars', x: 96, y: 356, width: 1728, height: 548, fontSize: 30, columns: 2, scaleMode: 'leader', pageSize: MAX_CANDIDATES_PER_PAGE, showPercent: true, showRoles: true},
       label('threshold', 96, 936, 1728, 42, '', 'threshold', 25, '#d2d8df'),
       label('footer', 96, 1004, 1728, 32, '', 'footer', 20, '#9da7b2')
     ]},
-    counting: {background: '#101214', elements: [
+    counting: {background: '#000000', elements: [
       label('church', 96, 84, 1500, 52, '', 'churchName', 26, '#b5bdc7'), logo(),
       {id: 'accent', type: 'shape', x: 900, y: 356, width: 120, height: 8, fill: '#b8d3a6', radius: 4},
       label('label', 260, 416, 1400, 50, 'COUNTING IN PROGRESS', '', 25, '#b8d3a6', '600', 'center'),
       label('title', 240, 490, 1440, 132, 'Annual general meeting', 'sessionTitle', 68, '#f0f2f4', '600', 'center'),
       label('message', 300, 654, 1320, 136, 'Votes are being counted.\nResults will be announced shortly.', 'countingMessage', 34, '#b5bdc7', '400', 'center')
     ]},
-    scripture: {background: '#101214', elements: [
+    scripture: {background: '#000000', elements: [
       label('church', 96, 84, 1500, 52, '', 'churchName', 26, '#b5bdc7'), logo(),
       {id: 'accent', type: 'shape', x: 144, y: 210, width: 72, height: 8, fill: '#b8d3a6', radius: 4},
       label('reference', 144, 252, 1632, 76, 'John 3:16', 'reference', 46, '#b8d3a6', '600'),
