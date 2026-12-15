@@ -187,7 +187,7 @@ class PublishingTests(unittest.TestCase):
         self.assertTrue(self.tags)
         self.assertTrue(all(call[2] == self.release_commit for call in self.tags))
         self.assertNotEqual(self.source_commit, self.release_commit)
-        self.assertTrue(all("--repo" in call and call[call.index("--repo") + 1] == self.repository for call in self.mutations()))
+        self.assertTrue(all(("--repo" in call and call[call.index("--repo") + 1] == self.repository) or (call[:4] == ["gh", "api", "--method", "POST"] and call[4] == f"repos/{self.repository}/releases") for call in self.mutations()))
 
     def test_nonpublic_and_archived_destinations_fail_before_any_mutation(self):
         for destination in [{"private": True, "archived": False}, {"private": False, "archived": True}, {"archived": False}]:
