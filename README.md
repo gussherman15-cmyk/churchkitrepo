@@ -103,6 +103,15 @@ Use **Edit screen** in the audience panel to design the vote-count screen. Open 
 
 **Open audience screen** creates a separate audience window. Move it to your display and press **F11** for fullscreen; **Esc** leaves fullscreen. The audience page is also available at `http://127.0.0.1:47821/output` while ChurchKit is open.
 
+**Low-power ProPresenter web output:** The regular `/output` address is now optimised for embedding multiple web fills on the same PC. It uses event-driven updates, avoids animated counts, limits rapid vote bursts to approximately 10 updates per second (while always keeping the latest total), and skips unnecessary layout work. Screen changes remain immediate, and results still rotate through pages every 10 seconds. Nothing needs changing in your existing ProPresenter web fill URLs.
+
+- `http://127.0.0.1:47821/output` — recommended low-power live output (default).
+- `http://127.0.0.1:47821/output?lite=1` — explicit low-power mode.
+- `http://127.0.0.1:47821/output?animate=1` — smooth vote/count transitions (higher resource use).
+- `http://127.0.0.1:47821/output?lite=0` — same full-motion mode for compatibility.
+
+Transparent layouts, Kumbh Sans text, all custom screen objects and the public live-count/privacy controls are preserved. PNG export is not throttled. Two separate ProPresenter website fills still mean two browser engines; this optimisation reduces ChurchKit's redraw work but cannot remove ProPresenter's own rendering cost. If the two screens should be identical, ProPresenter's **Mirrored Screen** feature can send one rendered Screen to multiple outputs instead of using two independent live pages.
+
 Expand **More output options** and use **Export PNG slides** to capture the displayed design at 1920 × 1080 in the desktop app. Each result-bar object can use up to 14 candidates per page; the default layout shows two columns of seven. The audience screen advances through larger lists every 10 seconds without restarting pagination on each vote. The exporter captures every page from one snapshot. Import the PNGs into ProPresenter for a static presentation.
 
 ### Design the screens
