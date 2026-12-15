@@ -337,7 +337,7 @@
     for(const type of ['election','motion'])get('vc-type-'+type).addEventListener('click',guarded(()=>{commitPending();if(state.sessionType!==type)commit('Vote type changed to '+type,()=>{state.sessionType=type;});}));
     function field(id,key,validate,label,render=renderSettings) {
       fieldBindings.push({id,key,validate,label});
-      const input=get(id);input.addEventListener('change',() => {try{clearError();const next=validate(input.value);input.removeAttribute('aria-invalid');if(next===state[key])return;if(render===renderTallies){commitPending();return;}commit(label,()=>{state[key]=next;},render);input.value=state[key];}catch(error){input.setAttribute('aria-invalid','true');showError(error);}});
+      const input=get(id);input.addEventListener('change',() => {try{clearError();const next=validate(input.value);input.removeAttribute('aria-invalid');if(next===state[key])return;if(render===renderTallies){commitPending();return;}commit(label,()=>{state[key]=next;},render);input.value=state[key] ?? '';}catch(error){input.setAttribute('aria-invalid','true');showError(error);}});
       if(input.tagName==='INPUT')input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();input.blur();}});
     }
     field('vc-session-title','sessionTitle',v=>plain(v,'Session title').trim(),'Session title updated');
