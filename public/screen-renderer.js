@@ -143,7 +143,9 @@
       const leaderCount = leadingVotes ? rows.filter(candidate => numericVotes(candidate.votes) === leadingVotes).length : 0;
       const required = threshold(snapshot);
       const allKeys = new Set(rows.map((candidate, index) => String(candidate.id ?? 'candidate-' + index)));
-      const visibleKeys = new Set(); node.style.fontFamily = font(value.fontFamily);
+      const visibleKeys = new Set();
+      const barsFont = font(value.fontFamily);
+      if (record.barsFont !== barsFont) { node.style.fontFamily = barsFont; record.barsFont = barsFont; }
       const palette = {
         color: safeColor(value.color, '#f0f2f4'), count: safeColor(value.countColor, '#f0f2f4'), muted: safeColor(value.mutedColor, '#b5bdc7'),
         bar: safeColor(value.barColor, '#738b6b'), reached: safeColor(value.reachedColor, '#b8d3a6'), track: safeColor(value.trackColor, '#2a3034')
@@ -199,9 +201,13 @@
         if (record && record.type !== value.type) { disposeObject(record); objects.delete(value.id); record = null; }
         if (!record) { record = makeObject(value); objects.set(value.id, record); }
         const node = record.node;
-        node.style.left = px(clamp(value.x, 0, Layouts.WIDTH)); node.style.top = px(clamp(value.y, 0, Layouts.HEIGHT));
-        node.style.width = px(clamp(value.width, 1, Layouts.WIDTH, 1)); node.style.height = px(clamp(value.height, 1, Layouts.HEIGHT, 1));
-        node.style.opacity = String(clamp(value.opacity, 0, 1, 1)); node.hidden = value.hidden === true;
+        const geometry = [value.x, value.y, value.width, value.height, value.opacity, value.hidden].join('|');
+        if (record.geometry !== geometry) {
+          node.style.left = px(clamp(value.x, 0, Layouts.WIDTH)); node.style.top = px(clamp(value.y, 0, Layouts.HEIGHT));
+          node.style.width = px(clamp(value.width, 1, Layouts.WIDTH, 1)); node.style.height = px(clamp(value.height, 1, Layouts.HEIGHT, 1));
+          node.style.opacity = String(clamp(value.opacity, 0, 1, 1)); node.hidden = value.hidden === true;
+          record.geometry = geometry;
+        }
         if (root.children[index] !== node) root.insertBefore(node, root.children[index] || null);
         if (value.type === 'text') setText(record, value, snapshot, page, pages);
         else if (value.type === 'shape') { node.style.backgroundColor = safeColor(value.fill, '#b8d3a6'); node.style.borderRadius = px(clamp(value.radius, 0, 540)); }
