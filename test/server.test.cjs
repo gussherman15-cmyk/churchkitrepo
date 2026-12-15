@@ -556,3 +556,27 @@ test('elections publish without a passing threshold while preserving legacy rule
  assert.equal(legacy.threshold,67);
  assert.match(Election.resultsText(legacy),/threshold reached/);
 });
+
+
+test('scripture replaces the previous verse using the saved layout and clears only the configured legacy Message once', async t => {
+  const f=await fixture(t);
+  const layouts=Layouts.defaultLayouts();layouts.scripture.background='#123456';
+  assert.equal((await f.request('/api/layouts',{method:'POST',authorized:true,data:{revision:0,draftRevision:0,layouts}})).status,200);
+  await f.request('/api/settings',{method:'POST',authorized:true,data:{propresenter:{scriptureMessageId:'old-scripture',electionMessageId:'election'}}});
+  const show=(reference,text)=>f.request('/api/output/scripture',{method:'POST',authorized:true,data:{reference,text}});
+  const first=await show('Psalm 91:1','First verse');assert.equal(first.status,200);
+  const second=await show('John 3:16','Second verse');assert.equal(second.status,200);
+  const audience=(await f.request('/api/output')).json;
+  assert.equal(audience.reference,'John 3:16');assert.equal(audience.text,'Second verse');
+  assert.equal(audience.layout.background,'#123456');assert.notEqual(audience.id,first.json.output.id);
+  assert.deepEqual(f.calls,[['clear','scripture']]);
+});
+test('unavailable legacy ProPresenter does not prevent themed scripture or retry on every verse', async t => {
+  let attempts=0;
+  const f=await fixture(t,{pp:{async clear(kind){assert.equal(kind,'scripture');attempts++;throw new Error('offline');}}});
+  await f.request('/api/settings',{method:'POST',authorized:true,data:{propresenter:{scriptureMessageId:'old-scripture'}}});
+  const show=reference=>f.request('/api/output/scripture',{method:'POST',authorized:true,data:{reference,text:'Verse'}});
+  const first=await show('Psalm 91:1');assert.equal(first.status,200);assert.match(first.json.legacyWarning,/Clear the old scripture Message/);
+  const second=await show('John 3:16');assert.equal(second.status,200);assert.equal(second.json.legacyWarning,undefined);
+  assert.equal(attempts,1);assert.equal((await f.request('/api/output')).json.reference,'John 3:16');
+});

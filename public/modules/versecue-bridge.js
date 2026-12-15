@@ -2,12 +2,7 @@
 (() => {
   'use strict';
   let installed = false;
-  let shared = null;
-  let settingsFailure = '';
-  let refreshing = null;
   let statusKey = '';
-  let audienceBusy = false;
-  let audienceError = '';
   let speechInstalled = false;
   let speechStatus = null;
   let speechStatusRequest = null;
@@ -275,220 +270,149 @@
     renderChromeTools();
   }
 
-  async function readShared() {
-    const host = shell();
-    if (!host?.getSettings) throw new Error('Open VerseCue inside ChurchKit to use PresenterLink.');
-    const settings = await host.getSettings();
-    const pp = settings?.propresenter;
-    if (!pp || typeof pp !== 'object') throw new Error('Configure PresenterLink in ChurchKit first.');
-    const config = {
-      host: pp.host || '127.0.0.1',
-      port: pp.port || 1025,
-      messageId: pp.scriptureMessageId || '',
-      referenceToken: pp.referenceToken || 'Reference',
-      verseToken: pp.verseToken || 'Verse'
-    };
-    shared = window.ProPresenterLink ? window.ProPresenterLink.normalizeConfig(config) : config;
-    settingsFailure = '';
-    return shared;
-  }
-
+  // Keep the existing cue matching, automatic queue and translation logic,
+  // but publish every verse through the ChurchKit layout renderer only.
   async function mergeSettings(saved = {}) {
-    try {
-      const config = await readShared();
-      return {...saved, ...config, autoShow: saved?.autoShow === true, autoConnect: saved?.autoConnect !== false};
-    } catch (error) {
-      shared = null;
-      settingsFailure = error.message;
-      return {host: '127.0.0.1', port: 1025, messageId: '', referenceToken: 'Reference', verseToken: 'Verse', autoShow: false, autoConnect: false};
-    }
+    return {autoShow: saved?.autoShow === true, autoAccuracy: saved?.autoAccuracy,
+      outputMode: saved?.outputMode, autoConnect: false};
   }
-
+  function audienceState() { return shell()?.getAudienceState?.() || {mode:'blank'}; }
+  function matchesAudience(selection) {
+    const state = audienceState();
+    return !!selection && state.mode === 'scripture' &&
+      state.reference === String(selection.projectionLabel ?? selection.label).trim() &&
+      state.text === String(selection.projectionText ?? selection.text).trim();
+  }
   function decorate(controls) {
-    // One connection configuration lives in the shell. These fields remain for
-    // compatibility with VerseCue's existing message validation and UI code.
-    for (const id of ['host', 'port', 'message', 'reference-token', 'verse-token']) {
-      const field = document.getElementById('propresenter-' + id);
-      if (field) {
-        field.disabled = true;
-        field.title = 'Managed in ChurchKit PresenterLink';
-      }
+    for (const selector of ['.propresenter-address','.propresenter-connect-setting',
+      '.propresenter-message-field','.propresenter-details','#propresenter-disconnect']) {
+      const node = document.querySelector(selector);
+      if (node) node.style.display = 'none';
     }
+    const heading = document.querySelector('#propresenter-dialog .dialog-heading h2');
+    if (heading) heading.textContent = 'Scripture display';
     const intro = document.querySelector('.propresenter-intro');
-    if (intro) intro.textContent = 'PresenterLink manages the connection and scripture Message for every ChurchKit module. Set scripture display options here.';
+    if (intro) intro.textContent = 'Show and Auto-show both use your saved ChurchKit Scripture layout. No ProPresenter Message is needed.';
+    const button = document.getElementById('propresenter-button');
+    const title = button?.querySelector('span')?.firstChild;
+    if (title) title.nodeValue = 'Scripture display';
+    if (button) {button.title = 'Scripture display settings';button.setAttribute('aria-label','Scripture display settings');}
     const summary = document.getElementById('settings-presenter-summary');
-    if (summary) summary.textContent = controls.connected ? 'Shared PresenterLink · connected' : 'Shared PresenterLink and scripture display';
+    if (summary) summary.textContent = 'Saved layout · automatic projection';
+    const clear = document.getElementById('propresenter-clear-live');
+    if (clear) clear.setAttribute('aria-label','Hide scripture and pause Auto-show');
   }
-
-  function audienceSelection(card, fallback) {
-    const value=card?.verseParts?.value||fallback;
-    return {...value,label:card?.verseParts?.title?.textContent||value?.label||fallback?.label||''};
-  }
-
   function updateAudienceControls() {
-    const state=shell()?.getAudienceState?.()||{mode:'blank'};
-    for(const button of document.querySelectorAll('.churchkit-audience-show'))button.disabled=audienceBusy||!!button.churchkitSelection?.().interim;
-    const hide=document.getElementById('churchkit-hide-scripture');if(hide)hide.disabled=audienceBusy||state.mode!=='scripture';
-    const status=document.getElementById('churchkit-audience-status');
-    if(status){status.textContent=audienceError||(audienceBusy?'Updating the audience screen…':state.mode==='scripture'?'On the audience screen: '+state.reference:'Scripture is hidden. Choose Show on audience screen on a verse.');status.classList.toggle('error',!!audienceError);}
+    const state = audienceState(), controls = window.VerseCue?.state?.proPresenter;
+    const hide = document.getElementById('churchkit-hide-scripture');
+    if (hide) hide.disabled = !controls?.canClear() || !!controls.clearQueued || (controls.busy && controls.operation !== 'show');
+    const status = document.getElementById('churchkit-audience-status');
+    if (status) status.textContent = controls?.busy ? 'Updating the audience screen…' :
+      state.mode === 'scripture' ? 'On the audience screen: '+state.reference :
+      'Scripture is hidden. Choose Show on a verse, or enable Auto-show.';
   }
-
-  async function sendAudience(selection,hide=false) {
-    if(audienceBusy)return;
-    const host=shell();
-    if(!host?.showScripture||!host?.hideScripture)return;
-    audienceBusy=true;audienceError='';updateAudienceControls();
-    try{
-      if(hide)await host.hideScripture();
-      else{
-        if(!selection||selection.interim||!selection.label||!selection.text)throw new Error('Choose a completed verse with a reference and text.');
-        const controls=window.VerseCue?.state?.proPresenter;
-        const snapshot={...selection,label:String(selection.label),text:String(selection.text)};
-        delete snapshot.projectionLabel;delete snapshot.projectionText;
-        if(controls?.prepareSelection)Object.assign(snapshot,await controls.prepareSelection({...snapshot},{outputMode:controls.outputMode}));
-        await host.showScripture({reference:snapshot.projectionLabel??snapshot.label,text:snapshot.projectionText??snapshot.text});
-      }
-      host.notify?.(hide?'Scripture hidden.':'Scripture shown on the audience screen.');
-    }catch(error){audienceError=error.message;host.notify?.(error.message,true);}
-    finally{audienceBusy=false;updateAudienceControls();}
-  }
-
-  function addAudienceButton(card,selection) {
-    if(!shell()||card.querySelector('.churchkit-audience-show'))return;
-    const button=document.createElement('button');button.type='button';button.className='small-button churchkit-audience-show';
-    button.textContent='Show on audience screen';button.churchkitSelection=()=>audienceSelection(card,selection);
-    button.onclick=()=>sendAudience(button.churchkitSelection());
-    card.querySelector('.verse-actions')?.append(button);
-    button.disabled=audienceBusy||!!selection.interim;
-  }
-
   function installAudienceTools() {
-    if(!shell()||document.getElementById('churchkit-audience-tools'))return;
-    const style=document.createElement('style');style.textContent='.churchkit-audience-tools{margin:10px 0 16px;padding:12px 14px;border:1px solid #444e54;border-radius:8px;background:#1b2227;color:#eaf0f3}.churchkit-audience-tools p{font-size:13px;line-height:1.5;margin:0 0 9px;color:#c8d4dd}.churchkit-audience-tools p.error{color:#ffb0a6}.churchkit-audience-tools>div{display:flex;gap:10px;flex-wrap:wrap}.churchkit-audience-tools .small-button{font-size:12px;min-height:34px}.verse-actions .churchkit-audience-show{flex-basis:100%;font-size:12px;min-height:34px;padding:7px 10px;margin-top:6px;border:1px solid #849b76;background:#2a3925;color:#e9f1e3;white-space:normal}.verse-actions .churchkit-audience-show:hover:not(:disabled){background:#364c2e}';document.head.append(style);
-    const tools=document.createElement('section');tools.id='churchkit-audience-tools';tools.className='churchkit-audience-tools';tools.setAttribute('aria-label','ChurchKit audience screen');
-    const status=document.createElement('p');status.id='churchkit-audience-status';status.setAttribute('role','status');
+    if (!shell() || document.getElementById('churchkit-audience-tools')) return;
+    const style=document.createElement('style');
+    style.textContent='.churchkit-audience-tools{margin:10px 0 16px;padding:12px 14px;border:1px solid #444e54;border-radius:8px;background:#1b2227;color:#eaf0f3}.churchkit-audience-tools p{font-size:13px;line-height:1.5;margin:0 0 9px;color:#c8d4dd}.churchkit-audience-tools>div{display:flex;gap:10px;flex-wrap:wrap}.churchkit-audience-tools .small-button{font-size:12px;min-height:34px}';
+    document.head.append(style);
+    const tools=document.createElement('section'),status=document.createElement('p');
+    tools.id='churchkit-audience-tools';tools.className='churchkit-audience-tools';tools.setAttribute('aria-label','ChurchKit audience screen');
+    status.id='churchkit-audience-status';status.setAttribute('role','status');
     const actions=document.createElement('div'),hide=document.createElement('button'),edit=document.createElement('button');
-    hide.id='churchkit-hide-scripture';hide.type='button';hide.className='small-button';hide.textContent='Hide scripture';hide.onclick=()=>sendAudience(null,true);
-    edit.type='button';edit.className='small-button';edit.textContent='Edit scripture screen';edit.onclick=()=>tell({type:'churchkit:navigate',view:'layouts',mode:'scripture'});
-    actions.append(hide,edit);tools.append(status,actions);document.getElementById('cue-list')?.before(tools);updateAudienceControls();
+    hide.id='churchkit-hide-scripture';hide.type='button';hide.className='small-button';hide.textContent='Hide scripture';
+    hide.title='Hide scripture and pause Auto-show';hide.onclick=()=>window.VerseCue?.state?.proPresenter?.clear();
+    edit.type='button';edit.className='small-button';edit.textContent='Edit scripture screen';
+    edit.onclick=()=>tell({type:'churchkit:navigate',view:'layouts',mode:'scripture'});
+    actions.append(hide,edit);tools.append(status,actions);document.getElementById('cue-list')?.before(tools);
+    updateAudienceControls();
   }
 
   function installTransport() {
     installSpeechTransport();
-    if (installed || !window.ProPresenterLink || !window.ProPresenterControls) return;
-    installed = true;
-    const Client = window.ProPresenterLink.Client;
-    // Bypass the original browser-to-ProPresenter fetch layer without changing
-    // the browser Parakeet host, model fetching, microphone or Bible engine.
-    Client.prototype._request = async function (config, path, {method = 'GET', body, json = false, output = false} = {}) {
-      const host = shell();
-      if (!host?.request) throw new Error('PresenterLink is available when VerseCue is opened inside ChurchKit.');
-      if (!shared || config.host !== shared.host || Number(config.port) !== Number(shared.port)) {
-        throw new Error('PresenterLink settings changed. Reconnect before sending scripture.');
+    if (installed || !shell() || !window.ProPresenterControls) return;
+    installed=true;
+    const Base=window.ProPresenterControls;
+    window.ProPresenterControls=class ChurchKitScriptureControls extends Base {
+      load(saved) {
+        this.connected=!this.selectionError();this.live=null;this.outputConfig=null;this.uncertain=false;
+        super.load({...saved,lastOutput:null,lastError:'',autoConnect:false});
+        this.setStatus(this.readyMessage(),this.connected?'connected':'error');
       }
-      let response;
-      try {
-        response = await host.request('/api/pp/request', {method, path, ...(body === undefined ? {} : {body})}, 'POST');
-      } catch (error) {
-        // The server carries this flag for requests whose outcome is uncertain.
-        // If an older shell loses it, treating a send as uncertain is safer than
-        // silently retrying output which could already be on the congregation screen.
-        if (output && error.possiblyApplied === undefined) error.possiblyApplied = true;
-        throw error;
+      persist() {
+        const value={autoShow:this.autoShow,autoAccuracy:this.autoAccuracy,outputMode:this.outputMode};
+        this.saveChain=this.saveChain.catch(()=>{}).then(()=>this.saveSettings(value))
+          .catch(()=>this.setStatus('Scripture display settings could not be saved.','error'));
+        return this.saveChain;
       }
-      if (!response || !Number.isInteger(response.status) || response.status < 200 || response.status >= 300) {
-        const error = new Error('ProPresenter did not acknowledge this request. Check PresenterLink.');
-        error.possiblyApplied = output;
-        throw error;
+      selectionError() {return shell()?.showScripture && shell()?.hideScripture?'':'Open VerseCue inside ChurchKit.';}
+      readyMessage() {return this.autoShow?'New verses appear on your saved layout automatically.':'Choose a verse and click Show.';}
+      async startAutoConnect() {return !this.selectionError();}
+      async connect() {this.connected=!this.selectionError();this.setStatus(this.selectionError()||this.readyMessage(),this.connected?'connected':'error');return this.connected;}
+      async checkOutput() {return !this.selectionError();}
+      async resumeAuto() {if(!this.busy){this.outputError='';this.setAutoShow(true);}}
+      renderButton(button) {
+        super.renderButton(button);
+        button.title=button.dataset.interim==='true'?'Wait for the completed phrase':this.selectionError()||'Show on the audience screen';
+        button.setAttribute('aria-label',(button.getAttribute('aria-label')||'Show verse').replace(/ in ProPresenter$/,' on the audience screen'));
+        button.setAttribute('aria-pressed',String(matchesAudience(this.live)&&button.dataset.outputKey===this.outputKey(this.live)));
       }
-      if (!json) return null;
-      if (typeof response.body !== 'string') return response.body;
-      try { return JSON.parse(response.body); }
-      catch { throw new Error('ProPresenter returned an unreadable response. Check the configured address and port.'); }
-    };
-
-    const proto = window.ProPresenterControls.prototype;
-    const attach = proto.attach;
-    proto.attach = function(card,selection){attach.call(this,card,selection);addAudienceButton(card,selection);};
-    const render = proto.render;
-    proto.render = function () { render.call(this); decorate(this); };
-    proto.readConfig = function () {
-      if (!shared) throw new Error(settingsFailure || 'Configure PresenterLink in ChurchKit first.');
-      return window.ProPresenterLink.normalizeConfig(shared);
-    };
-    const connect = proto.connect;
-    proto.connect = async function (options = {}) {
-      try {
-        await readShared();
-        if (!shared.messageId) {
-          this.invalidateAuto();
-          this.connected = false;
-          this.setStatus('Choose the scripture Message in PresenterLink, then reconnect here.', 'error');
+      render() {
+        if(!this.busy&&this.live&&!matchesAudience(this.live))this.live=null;
+        super.render();decorate(this);updateAudienceControls();
+      }
+      canClear() {return !!shell()?.hideScripture&&(audienceState().mode==='scripture'||this.operation==='show');}
+      async show(selection,{automatic=false,ticket=null,revision=null}={}) {
+        if(this.busy||!selection||selection.interim||this.selectionError())return false;
+        if(automatic&&!this.validAutoTicket(ticket))return false;
+        if(!automatic)this.invalidateAuto();
+        const outputMode=this.outputMode,snapshot={...selection,label:String(selection.label),text:String(selection.text),projectionMode:outputMode};
+        delete snapshot.projectionLabel;delete snapshot.projectionText;delete snapshot.projectionTranslations;
+        const outputRevision=Number.isInteger(revision)?revision:++this.outputRevision;
+        if(outputRevision>=this.outputRevision)this.passageIntent={...snapshot,outputRevision};
+        try{this.onSelected({...snapshot},{automatic,ticket,revision:outputRevision});}catch(error){console.warn('Passage selection:',error.message);}
+        this.busy=true;this.operation='show';this.setStatus('Preparing '+snapshot.label+'…');
+        try{
+          Object.assign(snapshot,await this.prepareSelection({...snapshot},{outputMode}));
+          if(this.clearQueued||(automatic&&!this.validAutoTicket(ticket)))return false;
+          if(automatic&&matchesAudience(snapshot)){this.live=snapshot;return true;}
+          const result=await shell().showScripture({reference:snapshot.projectionLabel??snapshot.label,text:snapshot.projectionText??snapshot.text});
+          this.live=snapshot;this.uncertain=false;this.blockedAuto='';this.outputError='';
+          this.setStatus('Showing '+snapshot.label+'.','connected');
+          try{this.onShown({...snapshot},{automatic,ticket,revision:outputRevision,warning:result?.legacyWarning});}catch(error){console.warn('Passage update:',error.message);}
+          return true;
+        }catch(error){
+          this.reportOutputError(error.message+' Automatic sending is waiting; the Auto-show setting is unchanged.');return false;
+        }finally{this.finishOperation();}
+      }
+      async clear() {
+        this.setAutoShow(false);
+        if(this.busy){
+          if(this.operation==='show'){this.clearQueued=true;this.setStatus('Hiding after the current screen change…');}
           return false;
         }
-      } catch (error) {
-        this.setStatus(error.message, 'error');
-        return false;
+        if(audienceState().mode!=='scripture')return false;
+        this.busy=true;this.operation='clear';this.setStatus('Hiding scripture…');
+        try{
+          await shell().hideScripture();this.live=null;this.uncertain=false;this.outputError='';
+          this.setStatus('Scripture hidden. Auto-show is paused.','connected');tell({type:'churchkit:verse-cleared'});return true;
+        }catch(error){this.reportOutputError(error.message);return false;}
+        finally{this.finishOperation();}
       }
-      return connect.call(this, options);
-    };
-    const clear = proto.clear;
-    proto.clear = async function () {
-      const result = await clear.call(this);
-      if (result) tell({type: 'churchkit:verse-cleared'});
-      return result;
     };
   }
-
-  async function refreshConnection() {
-    if (refreshing) return refreshing;
-    refreshing = (async () => {
-      const controls = window.VerseCue?.state?.proPresenter;
-      if (!controls) return;
-      controls.invalidateAuto();
-      // Let an in-flight send settle before changing its connection snapshot.
-      if (controls.busy) {
-        setTimeout(refreshConnection, 300);
-        return;
-      }
-      const previous = {
-        autoShow: controls.autoShow,
-        autoConnect: controls.autoConnect,
-        autoAccuracy: controls.autoAccuracy,
-        outputMode: controls.outputMode,
-        lastOutput: controls.live && controls.outputConfig ? {...controls.live, config: {...controls.outputConfig}} : null
-      };
-      controls.disconnect();
-      controls.load(await mergeSettings(previous));
-      controls.autoConnectStarted = false;
-      if (shared?.messageId && controls.autoConnect) await controls.startAutoConnect();
-    })();
-    try { await refreshing; } finally { refreshing = null; }
-  }
-
-  function onShown(selection, info = {}) {
-    tell({
-      type: 'churchkit:verse-output',
-      reference: selection.projectionLabel ?? selection.label,
-      text: selection.projectionText ?? selection.text,
-      automatic: !!info.automatic
-    });
+  // PresenterLink election configuration does not reset scripture or Auto-show.
+  async function refreshConnection() {}
+  function onShown(selection,info={}) {
+    tell({type:'churchkit:verse-output',reference:selection.projectionLabel??selection.label,automatic:!!info.automatic,warning:info.warning});
   }
 
   function ready() {
     installAudienceTools();
     const controls = window.VerseCue?.state?.proPresenter;
     if (controls) decorate(controls);
-    const intro = document.querySelector('.propresenter-intro');
-    if (intro && !document.getElementById('churchkit-presenter-settings')) {
-      const button = document.createElement('button');
-      button.id = 'churchkit-presenter-settings';
-      button.className = 'small-button churchkit-link';
-      button.type = 'button';
-      button.textContent = 'Open PresenterLink';
-      button.onclick = () => open('presenter');
-      intro.after(button);
-    }
+    const hub=window.VerseCue?.state?.settingsHub;
+    if(hub&&controls){const openSettings=hub.open;hub.open=function(...args){const result=openSettings.apply(this,args);decorate(controls);return result;};}
     const mediaButton = document.getElementById('media-button');
     if (mediaButton) {
       mediaButton.innerHTML = '<span>MediaCue<small>Download and prepare media in ChurchKit</small></span><span aria-hidden="true">↗</span>';
@@ -511,9 +435,9 @@
   window.addEventListener('message', event => {
     if (event.source !== window.parent || event.origin !== location.origin) return;
     if (event.data?.type === 'churchkit:settings-changed') void refreshConnection();
-    if (event.data?.type === 'churchkit:audience-state')updateAudienceControls();
+    if (event.data?.type === 'churchkit:audience-state') {window.VerseCue?.state?.proPresenter?.render();updateAudienceControls();}
   });
   window.addEventListener('pagehide', () => { for (const speech of [...remoteSpeech]) speech.destroy(); });
-  window.ChurchKitVerseBridge = Object.freeze({installTransport, mergeSettings, onShown, ready, refreshConnection,isAudienceBusy:()=>audienceBusy,
+  window.ChurchKitVerseBridge = Object.freeze({installTransport, mergeSettings, onShown, ready, refreshConnection,isAudienceBusy:()=>!!window.VerseCue?.state?.proPresenter?.busy,
     usesChromeHelper, chromeSpeechSupported, chromeSpeechMessage, prepareChromeSpeech, isSpeechBusy:()=>remoteSpeech.size>0});
 })();

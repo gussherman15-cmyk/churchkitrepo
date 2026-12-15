@@ -14,7 +14,7 @@ async function request(path,body,method){
  let value;try{value=await response.json();}catch{throw new Error('ChurchKit returned an unreadable response.');}
  if(!response.ok){const e=new Error(value.error||'The operation failed.');Object.assign(e,value);e.status=response.status;throw e;}return value;
 }
-window.ChurchKitBridge={request,getSettings:async()=>settings,notify:toast,showScripture,hideScripture,selectChromeExecutable:()=>window.churchkitDesktop?.selectChromeExecutable?.(),getAudienceState:()=>({mode:outputState.mode,reference:outputState.reference||''}),printHTML:async html=>{
+window.ChurchKitBridge={request,getSettings:async()=>settings,notify:toast,showScripture,hideScripture,selectChromeExecutable:()=>window.churchkitDesktop?.selectChromeExecutable?.(),getAudienceState:()=>({mode:outputState.mode,reference:outputState.reference||'',text:outputState.text||''}),printHTML:async html=>{
  if(window.churchkitDesktop)return window.churchkitDesktop.printHTML(html);
  const popup=window.open('','_blank');if(!popup)throw new Error('Allow pop-ups to open the print preview in your browser.');popup.document.open();popup.document.write(html);popup.document.close();popup.focus();return true;
 }};
@@ -98,7 +98,7 @@ function messageIdentity(m){return m.id?.uuid||m.uuid||m.id?.name||m.name||Strin
 function renderMessageOptions(){for(const [id,key]of [['pp-scripture-message','scriptureMessageId'],['pp-election-message','electionMessageId']]){const select=$('#'+id);const chosen=settings.propresenter?.[key]||'';select.innerHTML='<option value="">Choose a Message</option>';for(const m of ppMessages){const option=document.createElement('option');option.value=messageIdentity(m);option.textContent=m.id?.name||m.name||option.value;select.append(option);}if(chosen&&![...select.options].some(o=>o.value===chosen)){const option=document.createElement('option');option.value=chosen;option.textContent='Saved Message · '+chosen;select.append(option);}select.value=chosen;}}
 function ppBadge(connected,text){const badge=$('#pp-badge');badge.className='badge '+(connected?'connected':'');badge.replaceChildren(document.createElement('i'),document.createTextNode(text));$('#ready-pp').textContent=text;}
 async function checkPP(){ppHasBeenTested=true;try{const status=await request('/api/pp/status');ppBadge(true,'ProPresenter connected');setStatus('#pp-status','Connected to '+(status.name||'ProPresenter')+' '+(status.version||'')+' at '+status.host+':'+status.port+'.');return status;}catch(e){ppBadge(false,'ProPresenter not connected');setStatus('#pp-status',e.message,true);throw e;}}
-async function loadMessages(){ppMessages=await request('/api/pp/messages');if(!Array.isArray(ppMessages))throw new Error('ProPresenter returned an invalid Message list.');renderMessageOptions();setStatus('#pp-save-status',ppMessages.length+' Messages found. Choose the two templates, then save.');}
+async function loadMessages(){ppMessages=await request('/api/pp/messages');if(!Array.isArray(ppMessages))throw new Error('ProPresenter returned an invalid Message list.');renderMessageOptions();setStatus('#pp-save-status',ppMessages.length+' Messages found. Choose an optional election Message, then save.');}
 run($('#pp-connect'),async()=>{await savePresenter();await checkPP();await loadMessages();});run($('#pp-refresh-messages'),async()=>{await savePresenter();await checkPP();await loadMessages();});
 $('#presenter-form').addEventListener('submit',event=>{event.preventDefault();busy(event.submitter,async()=>{await savePresenter();toast('ProPresenter configuration saved.');}).catch(()=>{});});
 $('#workspace-form').addEventListener('submit',event=>{event.preventDefault();busy(event.submitter,async()=>{settings=await request('/api/settings',{...settings,churchName:$('#church-name').value.trim()});updateWorkspace();toast('Workspace name saved.');}).catch(()=>{});});
@@ -216,7 +216,7 @@ window.addEventListener('message',event=>{
  if(event.source===$('#verse-frame').contentWindow){
   if(d.type==='churchkit:navigate')go(d.view,d.mode);
   if(d.type==='churchkit:verse-status'){$('#status-recording').textContent=d.recording?'Transcription recording':'Transcription idle';$('#verse-indicator').classList.toggle('recording',!!d.recording);$('#verse-card-state').textContent=d.recording?'Transcription in progress':d.indexReady?'Bible search ready':'Open your scripture workspace';}
-  if(d.type==='churchkit:verse-output')toast('Sent '+d.reference+' to ProPresenter.');
+  if(d.type==='churchkit:verse-output')toast(d.warning||('Showing '+d.reference+' on the audience screen.'),!!d.warning);
  }
 });
 async function init(){
@@ -224,7 +224,7 @@ async function init(){
  $('#output-address').textContent=bootstrapData.outputUrl;$('#output-page-address').textContent=fixedOutputAddress();$('#data-path').textContent=bootstrapData.paths.dataDir;$('#media-path').textContent=bootstrapData.paths.mediaDir;$('#tools-path').textContent=bootstrapData.paths.toolsDir;
  $('#today').textContent=new Date().toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
  go(location.hash.slice(1)||'overview');
- if(settings.propresenter?.scriptureMessageId||settings.propresenter?.electionMessageId)checkPP().catch(()=>{});
+ if(settings.propresenter?.electionMessageId)checkPP().catch(()=>{});
  setInterval(()=>{if(ppHasBeenTested)checkPP().catch(()=>{});},15000);
  const events=new EventSource('/api/events');events.addEventListener('media',e=>{mediaJobs=JSON.parse(e.data);renderJobs();});events.addEventListener('output',e=>acceptOutput(JSON.parse(e.data)));events.addEventListener('counting',e=>acceptCounting(JSON.parse(e.data)));
  events.addEventListener('settings',e=>{settings=JSON.parse(e.data);notifyVerseSettings();});

@@ -88,6 +88,19 @@ function createChurchKitServer(options={}){
  }
  function assertOutputIdle(){if(publishing)throw Object.assign(new Error('An output change is already in progress. Wait for it to finish.'),{statusCode:409});}
  const pp=options.pp||createProPresenterLink({getConfig:()=>settings.propresenter});
+ // Clear only the configured legacy scripture layer once per server run.
+ // ProPresenter availability must not be required for local scripture output.
+ const attemptedLegacyScripture=new Set();
+ async function clearLegacyScripture(){
+  const {host,port,scriptureMessageId:id,electionMessageId}=settings.propresenter;
+  if(!id)return '';
+  const key=JSON.stringify([host,port,id]);
+  if(attemptedLegacyScripture.has(key))return '';
+  attemptedLegacyScripture.add(key);
+  if(id===electionMessageId)return 'The old scripture and election Message are the same. Clear the old scripture overlay manually in ProPresenter.';
+  try{await pp.clear('scripture');return '';}
+  catch{return 'Scripture is using your saved layout. Clear the old scripture Message in ProPresenter if it is still visible.';}
+ }
  const media=options.media||createMediaManager({dataDir,mediaDir,toolsDir,onChange:jobs=>emit('media',jobs)});
  const audio=createAudioCue();
  const speech=createChromeSpeechBridge({launcher:options.chromeSpeechLauncher,...options.chromeSpeechOptions});
@@ -208,8 +221,12 @@ function createChurchKitServer(options={}){
      const b=await body(req);assertOutputIdle();
      if(typeof b.reference!=='string'||!b.reference.trim()||b.reference.length>300||typeof b.text!=='string'||!b.text.trim()||b.text.length>20000)throw new Error('Choose a scripture reference and passage before showing it.');
      if(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(b.reference+b.text))throw new Error('Scripture contains unsupported control characters.');
-     setCounting(false);setOutput({mode:'scripture',id:randomUUID(),reference:b.reference,text:b.text,churchName:settings.churchName,publishedAt:new Date().toISOString()});
-     return json(res,{output,counting});
+     publishing=true;
+     try{
+      const legacyWarning=await clearLegacyScripture();
+      setCounting(false);setOutput({mode:'scripture',id:randomUUID(),reference:b.reference,text:b.text,churchName:settings.churchName,publishedAt:new Date().toISOString()});
+      return json(res,{output,counting,...(legacyWarning?{legacyWarning}:{})});
+     }finally{publishing=false;}
     }
     if(p==='/api/output/clear'&&req.method==='POST'){
      const b=await body(req);assertOutputIdle();
