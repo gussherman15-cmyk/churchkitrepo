@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {createAudioCue}=require('../server/audio-cue.cjs');
+const {createAudioCue,PORT}=require('../server/audio-cue.cjs');
 const fs=require('node:fs');
 const path=require('node:path');
 
@@ -30,10 +30,15 @@ test('AudioCue serves token-protected browser audio and transfers PCM over SSE',
  try {
   const s=await audio.start(ip);
   const url=new URL(s.url);
+  assert.equal(url.port,String(PORT));
+  assert.match(url.pathname,/^\/[A-Za-z0-9_-]{8}$/);
   const get=(address,options={})=>fetch(address,{signal:AbortSignal.timeout(6000),...options});
   const page=await get(s.url);
   assert.equal(page.status,200);
-  assert.match(await page.text(),/Tap Listen to hear live church audio/);
+  const html=await page.text();
+  assert.match(html,/Tap Listen to hear live church audio/);
+  const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  assert.doesNotThrow(()=>new (require('node:vm').Script)(script));
   assert.equal((await get(url.origin+'/wrong-token')).status,404);
   assert.equal((await get(s.url,{method:'POST'})).status,403);
   const response=await get(s.url+'/events');
@@ -45,6 +50,8 @@ test('AudioCue serves token-protected browser audio and transfers PCM over SSE',
   assert.equal(audio.status().listeners,1);
   const frame=Buffer.from([0,0,255,127]).toString('base64');
   audio.push(frame);
+  assert.equal(audio.status().frames,1);
+  assert.equal(audio.status().peak,100);
   assert.ok(decoder.decode((await reader.read()).value).includes('data: '+frame));
   assert.throws(()=>audio.push('!'),/Invalid audio frame/);
  } finally {
@@ -53,4 +60,5 @@ test('AudioCue serves token-protected browser audio and transfers PCM over SSE',
  }
  assert.equal(audio.status().active,false);
  assert.equal(audio.status().listeners,0);
+ assert.equal(audio.status().url,'');
 });
