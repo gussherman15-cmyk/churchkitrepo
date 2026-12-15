@@ -20,6 +20,7 @@
     return Array.isArray(snapshot.candidates) ? snapshot.candidates.filter(value => value && typeof value === 'object').slice(0, 200) : [];
   }
   function threshold(snapshot) {
+    if (snapshot.thresholdPct === null || snapshot.threshold === null) return null;
     if (Number.isFinite(snapshot.threshold)) return snapshot.threshold;
     try {
       const members = Math.floor(clamp(snapshot.membersPresent, 0, 1000000)), percentage = clamp(snapshot.thresholdPct, 0, 100, 67);
@@ -42,7 +43,9 @@
       case 'threshold':
         if (snapshot.mode !== 'results') return fallback;
         if (!snapshot.membersPresent) return 'Attendance has not been set';
-        return snapshot.sessionType === 'motion' ? snapshot.membersPresent + ' members present · percentages use members present' : (snapshot.thresholdPct ?? 67) + '% of ' + snapshot.membersPresent + ' members present · ' + threshold(snapshot) + ' votes required';
+        return snapshot.sessionType === 'motion' ? snapshot.membersPresent + ' members present · percentages use members present'
+          : snapshot.thresholdPct === null ? snapshot.membersPresent + ' members present · no passing threshold set'
+          : (snapshot.thresholdPct ?? 67) + '% of ' + snapshot.membersPresent + ' members present · ' + threshold(snapshot) + ' votes required';
       case 'footer': {
         if (snapshot.footer) return String(snapshot.footer);
         if (snapshot.mode !== 'results') return fallback;
@@ -135,9 +138,10 @@
       const columns = value.columns === 1 ? 1 : 2, totalRows = Math.max(1, Math.ceil(visible.length / columns));
       const gap = Math.min(56, value.width * 0.04), columnWidth = (value.width - gap * (columns - 1)) / columns;
       const chosenSize = clamp(value.fontSize, 12, 96, 30), roles = value.showRoles !== false;
-      const cellHeight = Math.min(value.height / totalRows, chosenSize * (roles ? 4.6 : 3.8));
+      const anyRole = roles && visible.some(candidate => Boolean(String(candidate.role || '').trim()));
+      const cellHeight = Math.min(value.height / totalRows, chosenSize * (anyRole ? 4.6 : 3.0));
       const offsetTop = Math.max(0, (value.height - cellHeight * totalRows) / 2);
-      const size = Math.min(chosenSize, Math.max(10, (cellHeight - 12) / (roles ? 2.8 : 2.1)));
+      const size = Math.min(chosenSize, Math.max(10, (cellHeight - 12) / (anyRole ? 2.8 : 1.9)));
       const leadingVotes = Math.max(0, ...rows.map(candidate => numericVotes(candidate.votes)));
       const maximum = Layouts.barScaleMaximum(rows.map(candidate => numericVotes(candidate.votes)), snapshot.membersPresent, value.scaleMode);
       const leaderCount = leadingVotes ? rows.filter(candidate => numericVotes(candidate.votes) === leadingVotes).length : 0;
@@ -148,14 +152,15 @@
       if (record.barsFont !== barsFont) { node.style.fontFamily = barsFont; record.barsFont = barsFont; }
       const palette = {
         color: safeColor(value.color, '#f0f2f4'), count: safeColor(value.countColor, '#f0f2f4'), muted: safeColor(value.mutedColor, '#b5bdc7'),
-        bar: safeColor(value.barColor, '#738b6b'), reached: safeColor(value.reachedColor, '#b8d3a6'), track: safeColor(value.trackColor, '#2a3034')
+        bar: safeColor(value.barColor, '#738b6b'), reached: safeColor(value.reachedColor, '#b8d3a6'), leader: safeColor(value.leaderColor, safeColor(value.reachedColor, '#b8d3a6')), track: safeColor(value.trackColor, '#2a3034')
       };
       for (let index = 0; index < visible.length; index++) {
         const candidate = visible[index], key = String(candidate.id ?? 'candidate-' + (page * pageSize + index));
         visibleKeys.add(key); let row = record.rows.get(key);
         if (!row) { row = makeRow(key); record.rows.set(key, row); }
         const column = Math.floor(index / totalRows), position = index % totalRows, votes = numericVotes(candidate.votes);
-        const reached = snapshot.sessionType !== 'motion' && snapshot.membersPresent > 0 && votes >= required;
+        const reached = snapshot.sessionType !== 'motion' && required !== null && snapshot.membersPresent > 0 && votes >= required;
+        const showRole = roles && Boolean(String(candidate.role || '').trim());
         const isLeader = snapshot.sessionType !== 'motion' && leadingVotes > 0 && votes === leadingVotes;
         row.node.style.width = px(columnWidth); row.node.style.height = px(cellHeight);
         row.node.style.transform = 'translate(' + (column * (columnWidth + gap)) + 'px,' + (offsetTop + position * cellHeight) + 'px)';
@@ -166,10 +171,10 @@
         if (row.name.textContent !== name) row.name.textContent = name; row.count.style.color = palette.count;
         if (row.percent.textContent !== percent) row.percent.textContent = percent;
         row.percent.hidden = value.showPercent === false; row.percent.style.color = palette.muted;
-        if (row.role.textContent !== role) row.role.textContent = role; row.role.hidden = !roles || !candidate.role;
+        if (row.role.textContent !== role) row.role.textContent = role; row.role.hidden = !showRole;
         row.role.style.color = palette.muted; row.role.style.top = px(size * 1.35 + 2);
-        row.track.style.top = px(size * (roles ? 2.25 : 1.6) + 5); row.track.style.height = px(Math.max(4, Math.min(10, size * 0.26)));
-        row.track.style.backgroundColor = palette.track; row.fill.style.backgroundColor = isLeader || reached ? palette.reached : palette.bar;
+        row.track.style.top = px(size * (showRole ? 2.25 : 1.4) + (showRole ? 5 : 3)); row.track.style.height = px(Math.max(4, Math.min(10, size * 0.26)));
+        row.track.style.backgroundColor = palette.track; row.fill.style.backgroundColor = isLeader ? palette.leader : reached ? palette.reached : palette.bar;
         row.fill.style.width = Math.min(100, votes / maximum * 100) + '%'; row.delta.style.color = palette.reached;
         setCount(row, votes, animate);
         if (node.children[index] !== row.node) node.insertBefore(row.node, node.children[index] || null);

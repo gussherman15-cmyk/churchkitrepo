@@ -6,7 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const code = fs.readFileSync(path.join(__dirname, '..', 'public/output.js'), 'utf8');
 
-function runOutput(search = '') {
+function runOutput(search = '', pages = 1) {
   let now = 1000, nextTimer = 1;
   const timers = new Map(), calls = [], listeners = new Map(), classes = new Set();
   const stage = {style: {}}, viewport = {clientWidth: 1920, clientHeight: 1080};
@@ -18,7 +18,7 @@ function runOutput(search = '') {
   const window = {
     addEventListener() {},
     ChurchKitScreenRenderer: {create() {
-      return {render(value, options) { calls.push({id: value.id, mode: value.mode, animate: options.animate}); },
+      return {render(value, options) { calls.push({id: value.id, mode: value.mode, animate: options.animate, page: options.page}); },
         whenReady: () => Promise.resolve(true), destroy() {}};
     }}
   };
@@ -29,7 +29,7 @@ function runOutput(search = '') {
   const context = {
     window, document, location: {search, origin: 'http://127.0.0.1:47821'}, URLSearchParams,
     Date: fakeDate, ResizeObserver: class {observe() {}}, EventSource,
-    ChurchKitLayouts: {WIDTH: 1920, HEIGHT: 1080, pageCount: () => 1},
+    ChurchKitLayouts: {WIDTH: 1920, HEIGHT: 1080, pageCount: () => pages},
     setTimeout(callback, delay) {const id = nextTimer++; timers.set(id, {callback, delay}); return id;},
     clearTimeout(id) {timers.delete(id);}, fetch: () => Promise.reject(new Error('fetch not expected')),
   };
@@ -81,4 +81,23 @@ test('ProPresenter lite=1 can override the animation parameter', () => {
   assert.equal(output.calls.length, 2);
   output.firePending();
   assert.equal(output.calls[2].animate, false);
+});
+
+test('fixed results page URLs pin the right page across vote updates without page-rotation timers', () => {
+  const first = runOutput('?page=1', 3);
+  const second = runOutput('?page=2', 3);
+  first.emit('opening'); second.emit('opening');
+  assert.equal(first.calls.at(-1).page, 0);
+  assert.equal(second.calls.at(-1).page, 1);
+  first.emit('updated', 25); second.emit('updated', 25);
+  first.firePending(); second.firePending();
+  assert.equal(first.calls.at(-1).page, 0);
+  assert.equal(second.calls.at(-1).page, 1);
+  assert.ok([...first.timers.values()].every(timer => timer.delay !== 10000), 'no page rotation timer in fixed mode');
+  assert.ok([...second.timers.values()].every(timer => timer.delay !== 10000));
+});
+test('out-of-range fixed pages clamp to the last available results page', () => {
+  const output = runOutput('?page=200', 2);
+  output.emit('initial');
+  assert.equal(output.calls.at(-1).page, 1);
 });

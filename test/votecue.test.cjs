@@ -29,3 +29,19 @@ test('VoteCue rejects external and mismatched logo sources',()=>{
  assert.throws(()=>VoteCue.validateSession({logoDataUrl:'data:image/png;base64,aGVsbG8='}),/match its image format/);
  assert.throws(()=>VoteCue.validateSession({logoDataUrl:'data:image/svg+xml;base64,PHN2Zz4='}),/embedded/);
 });
+
+test('passing threshold is optional and older saved threshold percentages are preserved', () => {
+ const blank=VoteCue.emptySession();
+ assert.equal(blank.thresholdPct,null);
+ assert.equal(VoteCue.validateSession({}).thresholdPct,null);
+ assert.equal(VoteCue.validateSession({thresholdPct:''}).thresholdPct,null);
+ assert.equal(VoteCue.validateSession({thresholdPct:null}).thresholdPct,null);
+ assert.equal(VoteCue.validateSession({thresholdPct:67}).thresholdPct,67);
+ assert.throws(()=>VoteCue.validateSession({thresholdPct:0}),/threshold/);
+ const noThreshold=VoteCue.validateSession({sessionTitle:'AGM',membersPresent:30,candidates:[{id:1,name:'Anna',votes:15}]});
+ const results=VoteCue.buildPrintDocument('results',noThreshold);
+ assert.doesNotMatch(results,/<th>Threshold<\/th>/);
+ assert.match(results,/No passing threshold was set/);
+ const withThreshold=VoteCue.buildPrintDocument('results',{...noThreshold,thresholdPct:50});
+ assert.match(withThreshold,/<th>Threshold<\/th>/);
+});

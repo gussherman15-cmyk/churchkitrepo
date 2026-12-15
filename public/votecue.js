@@ -26,6 +26,10 @@
     if (!Number.isFinite(n) || n <= 0 || n > 100 || (typeof value !== 'number' && typeof value !== 'string' && value != null)) fail('The passing threshold must be greater than 0 and no more than 100%.');
     return n;
   }
+  function optionalThreshold(value) {
+    if (value === null || value === undefined || value === '') return null;
+    return percentage(value);
+  }
   function choice(value, allowed, fallback, label) {
     if (value == null || value === '') return fallback;
     if (!allowed.includes(value)) fail(`${label} is not supported.`);
@@ -57,7 +61,7 @@
     return Number((n + d - 1n) / d);
   }
   function emptySession() {
-    return {version:2,sessionTitle:'',sessionType:'election',membersPresent:0,thresholdPct:67,candidateOrder:'default',churchName:'',candidates:[],motionVotes:{For:0,Against:0,Abstain:0},wholePapers:0,auditLog:[],logoDataUrl:'',ballotLogoDataUrl:'',ballotLetterheadDataUrl:'',ballotNameSize:'auto',ballotCustomTitle:'',ballotCustomDate:'',ballotCustomInstructions:'',ballotCustomFooter:'',viewMode:'list',sessionStartTime:null};
+    return {version:2,sessionTitle:'',sessionType:'election',membersPresent:0,thresholdPct:null,candidateOrder:'default',churchName:'',candidates:[],motionVotes:{For:0,Against:0,Abstain:0},wholePapers:0,auditLog:[],logoDataUrl:'',ballotLogoDataUrl:'',ballotLetterheadDataUrl:'',ballotNameSize:'auto',ballotCustomTitle:'',ballotCustomDate:'',ballotCustomInstructions:'',ballotCustomFooter:'',viewMode:'list',sessionStartTime:null};
   }
   function validateSession(input) {
     if (!input || typeof input !== 'object' || Array.isArray(input)) fail('Choose a valid AGM or VoteCue session file.');
@@ -66,7 +70,7 @@
     s.churchName = plain(input.churchName, 'Church name');
     s.sessionType = choice(input.sessionType, ['election','motion'], 'election', 'Session type');
     s.membersPresent = count(input.membersPresent, 'Members present');
-    s.thresholdPct = percentage(input.thresholdPct);
+    s.thresholdPct = optionalThreshold(input.thresholdPct);
     s.candidateOrder = choice(input.candidateOrder, ['default','alpha','leading'], 'default', 'Candidate order');
     s.viewMode = choice(input.viewMode, ['list','grid'], 'list', 'Tally layout');
     const candidates = input.candidates ?? [];
@@ -111,10 +115,10 @@
   }
   function buildPrintDocument(kind, input, options = {}) {
     const s = validateSession(input), rows = ordered(s), title = s.sessionTitle || (s.sessionType === 'motion' ? 'Motion vote' : 'Election');
-    const required = thresholdFor(s.membersPresent,s.thresholdPct);
+    const required = s.thresholdPct === null ? null : thresholdFor(s.membersPresent,s.thresholdPct);
     const image = s.ballotLetterheadDataUrl || s.ballotLogoDataUrl || s.logoDataUrl;
     const header = `<div class="header">${image ? `<img class="logo" src="${esc(image)}" alt="">` : ''}${s.churchName ? `<div class="brand">${esc(s.churchName)}</div>` : ''}`;
-    const meta = `<div class="meta"><strong>Members present:</strong> ${s.membersPresent}${s.sessionType === 'election' ? ` &nbsp; <strong>Threshold:</strong> ${s.thresholdPct}% (${required} votes)` : ''}</div>`;
+    const meta = `<div class="meta"><strong>Members present:</strong> ${s.membersPresent}${s.sessionType === 'election' && required !== null ? ` &nbsp; <strong>Threshold:</strong> ${s.thresholdPct}% (${required} votes)` : ''}</div>`;
     const generated = `Prepared ${esc(new Date().toLocaleString('en-AU'))} · VoteCue`;
     if (kind === 'ballot') {
       if (s.sessionType === 'election' && !s.candidates.length) fail('Add a candidate before printing ballot papers.');
@@ -128,7 +132,7 @@
     if (kind === 'results') {
       const total = rows.reduce((n,c) => n+c.votes,0);
       const history = options.includeAudit && s.auditLog.length ? `<h2>Activity history</h2><ol class="audit">${s.auditLog.map(a => `<li>${esc(a.time)} — ${esc(a.action)}</li>`).join('')}</ol>` : '';
-      return printFrame('Results — ' + title, `${header}<h1>${esc(title)}</h1><p>${s.sessionType === 'motion' ? 'Motion' : 'Election'} results</p></div>${meta}<table><thead><tr><th style="width:40%">${s.sessionType === 'motion' ? 'Option' : 'Candidate'}</th><th class="number" style="width:15%">Votes</th><th class="number" style="width:20%">% of members</th>${s.sessionType === 'election' ? '<th>Threshold</th>' : ''}</tr></thead><tbody>${rows.map(c => `<tr><td><strong>${esc(c.name)}</strong>${c.role ? `<br><span class="muted">${esc(c.role)}</span>` : ''}</td><td class="number">${c.votes}</td><td class="number">${s.membersPresent ? (c.votes/s.membersPresent*100).toFixed(1)+'%' : '—'}</td>${s.sessionType === 'election' ? `<td>${s.membersPresent ? c.votes >= required ? 'Reached' : 'Not reached' : 'Attendance not set'}</td>` : ''}</tr>`).join('')}</tbody></table><p class="footer">${s.sessionType === 'election' ? `Candidate selections recorded: ${total}. Whole no-vote papers: ${s.wholePapers}.\nPercentages and thresholds use members present as the denominator.` : `Votes counted: ${total}. Percentages use members present as the denominator.`}</p><div class="signatures"><p>Verified by / signature</p><p>Chair / signature</p></div>${history}<footer>${generated}</footer>`);
+      return printFrame('Results — ' + title, `${header}<h1>${esc(title)}</h1><p>${s.sessionType === 'motion' ? 'Motion' : 'Election'} results</p></div>${meta}<table><thead><tr><th style="width:40%">${s.sessionType === 'motion' ? 'Option' : 'Candidate'}</th><th class="number" style="width:15%">Votes</th><th class="number" style="width:20%">% of members</th>${s.sessionType === 'election' && required !== null ? '<th>Threshold</th>' : ''}</tr></thead><tbody>${rows.map(c => `<tr><td><strong>${esc(c.name)}</strong>${c.role ? `<br><span class="muted">${esc(c.role)}</span>` : ''}</td><td class="number">${c.votes}</td><td class="number">${s.membersPresent ? (c.votes/s.membersPresent*100).toFixed(1)+'%' : '—'}</td>${s.sessionType === 'election' && required !== null ? `<td>${s.membersPresent ? c.votes >= required ? 'Reached' : 'Not reached' : 'Attendance not set'}</td>` : ''}</tr>`).join('')}</tbody></table><p class="footer">${s.sessionType === 'election' ? `Candidate selections recorded: ${total}. Whole no-vote papers: ${s.wholePapers}.\n${required === null ? 'Percentages use members present as the denominator. No passing threshold was set.' : 'Percentages and thresholds use members present as the denominator.'}` : `Votes counted: ${total}. Percentages use members present as the denominator.`}</p><div class="signatures"><p>Verified by / signature</p><p>Chair / signature</p></div>${history}<footer>${generated}</footer>`);
     }
     fail('Choose a ballot, scrutineer sheet or results report.');
   }
@@ -143,8 +147,8 @@
       <div class="vc-error" id="vc-error" role="alert" hidden></div>
       <section class="vc-card vc-setup">
         <div class="vc-section-heading"><h2>Session</h2><div class="vc-tabs" aria-label="Vote type"><button type="button" id="vc-type-election" aria-pressed="true">Election</button><button type="button" id="vc-type-motion" aria-pressed="false">Motion</button></div></div>
-        <div class="vc-setup-grid"><label class="vc-title-field" for="vc-session-title">Session title<input id="vc-session-title" type="text" maxlength="300" placeholder="e.g. Deacon election"></label><label for="vc-members">Members present<input id="vc-members" type="number" min="0" max="1000000" step="1" inputmode="numeric" value="0"></label><label id="vc-threshold-field" for="vc-threshold">Passing threshold (%)<input id="vc-threshold" type="number" min="0" max="100" step="any" value="67"></label></div>
-        <p id="vc-threshold-summary" class="vc-help">Enter attendance to calculate the passing threshold.</p>
+        <div class="vc-setup-grid"><label class="vc-title-field" for="vc-session-title">Session title<input id="vc-session-title" type="text" maxlength="300" placeholder="e.g. Deacon election"></label><label for="vc-members">Members present<input id="vc-members" type="number" min="0" max="1000000" step="1" inputmode="numeric" value="0"></label><label id="vc-threshold-field" for="vc-threshold">Passing threshold (%) <span class="vc-optional">(optional)</span><input id="vc-threshold" type="number" min="0" max="100" step="any" placeholder="Leave blank for none" value=""></label></div>
+        <p id="vc-threshold-summary" class="vc-help">No passing threshold is required. Leave the field blank if you only want vote totals.</p>
       </section>
       <section class="vc-card vc-counting">
         <div class="vc-section-heading"><h2 id="vc-count-heading">Candidates</h2><div class="vc-list-options" id="vc-list-options"><label for="vc-order">Order<select id="vc-order"><option value="default">Added order</option><option value="alpha">Name A–Z</option><option value="leading">Most votes</option></select></label><label for="vc-view">Layout<select id="vc-view"><option value="list">List</option><option value="grid">Cards</option></select></label></div></div>
@@ -199,7 +203,13 @@
       get('vc-type-election').setAttribute('aria-pressed',String(state.sessionType === 'election'));
       get('vc-type-motion').setAttribute('aria-pressed',String(state.sessionType === 'motion'));
       get('vc-threshold-field').hidden = state.sessionType !== 'election';
-      get('vc-threshold-summary').textContent = state.membersPresent ? (state.sessionType === 'election' ? `${thresholdFor(state.membersPresent,state.thresholdPct)} votes required · ${state.thresholdPct}% of ${state.membersPresent} members present.` : `Counting For, Against and Abstain for ${state.membersPresent} members present.`) : 'You can start counting now. Enter attendance before showing live counts.';
+      get('vc-threshold-summary').textContent = state.sessionType === 'motion'
+        ? (state.membersPresent ? 'Counting For, Against and Abstain for ' + state.membersPresent + ' members present.' : 'Enter attendance before showing live motion counts.')
+        : state.thresholdPct === null
+          ? 'No passing threshold selected. Candidate vote totals and the leader will still be shown.'
+          : state.membersPresent
+            ? thresholdFor(state.membersPresent, state.thresholdPct) + ' votes required · ' + state.thresholdPct + '% of ' + state.membersPresent + ' members present.'
+            : 'Passing threshold selected. Enter attendance to calculate the number of votes required.';
       get('vc-list-options').hidden = state.sessionType !== 'election';
       get('vc-candidate-form').hidden = state.sessionType !== 'election';
       get('vc-add-status').hidden = state.sessionType !== 'election';
@@ -303,7 +313,7 @@
     }
     function renderAll() {
       const fields = {'vc-session-title':'sessionTitle','vc-members':'membersPresent','vc-threshold':'thresholdPct','vc-order':'candidateOrder','vc-view':'viewMode','vc-church-name':'churchName','vc-ballot-title':'ballotCustomTitle','vc-ballot-date':'ballotCustomDate','vc-ballot-instructions':'ballotCustomInstructions','vc-ballot-footer':'ballotCustomFooter','vc-ballot-size':'ballotNameSize'};
-      for(const [id,key] of Object.entries(fields)){get(id).value=state[key];get(id).removeAttribute('aria-invalid');}
+      for(const [id,key] of Object.entries(fields)){get(id).value=state[key] ?? '';get(id).removeAttribute('aria-invalid');}
       renderTallies();renderImages();renderHistorySummary();
     }
     function restore(value) {
@@ -327,12 +337,12 @@
     for(const type of ['election','motion'])get('vc-type-'+type).addEventListener('click',guarded(()=>{commitPending();if(state.sessionType!==type)commit('Vote type changed to '+type,()=>{state.sessionType=type;});}));
     function field(id,key,validate,label,render=renderSettings) {
       fieldBindings.push({id,key,validate,label});
-      const input=get(id);input.addEventListener('change',() => {try{clearError();const next=validate(input.value);input.removeAttribute('aria-invalid');if(next===state[key])return;if(render===renderTallies){commitPending();return;}commit(label,()=>{state[key]=next;},render);input.value=state[key];}catch(error){input.setAttribute('aria-invalid','true');showError(error);}});
+      const input=get(id);input.addEventListener('change',() => {try{clearError();const next=validate(input.value);input.removeAttribute('aria-invalid');if(next===state[key])return;if(render===renderTallies){commitPending();return;}commit(label,()=>{state[key]=next;},render);input.value=state[key] ?? '';}catch(error){input.setAttribute('aria-invalid','true');showError(error);}});
       if(input.tagName==='INPUT')input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();input.blur();}});
     }
     field('vc-session-title','sessionTitle',v=>plain(v,'Session title').trim(),'Session title updated');
     field('vc-members','membersPresent',v=>count(v,'Members present'),'Attendance updated');
-    field('vc-threshold','thresholdPct',percentage,'Passing threshold updated');
+    field('vc-threshold','thresholdPct',optionalThreshold,'Optional passing threshold updated');
     field('vc-order','candidateOrder',v=>choice(v,['default','alpha','leading'],'default','Candidate order'),'Candidate order changed',renderTallies);
     field('vc-view','viewMode',v=>choice(v,['list','grid'],'list','Tally layout'),'Tally layout changed',renderTallies);
     field('vc-church-name','churchName',v=>plain(v,'Church name'),'Church branding updated');
