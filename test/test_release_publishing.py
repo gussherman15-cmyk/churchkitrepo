@@ -33,6 +33,8 @@ class PublishingTests(unittest.TestCase):
         self.directory.mkdir()
         (self.project / "updater").mkdir()
         self.repository = "church-tools/public-releases"
+        PUBLISHER.CREATED_RELEASE_IDS.pop((self.repository, "v0.6.0"), None)
+        self.addCleanup(lambda: PUBLISHER.CREATED_RELEASE_IDS.pop((self.repository, "v0.6.0"), None))
         self.version = "0.6.0"
         self.source_commit = "a" * 40
         self.release_commit = "b" * 40
@@ -140,8 +142,9 @@ class PublishingTests(unittest.TestCase):
                     content = bytearray((target / name).read_bytes())
                     content[-1] ^= 1
                     (target / name).write_bytes(content)
-        elif arguments[:3] == ["gh", "release", "create"]:
+        elif arguments[:4] == ["gh", "api", "--method", "POST"] and arguments[4] == f"repos/{self.repository}/releases":
             self.existing = True
+            return subprocess.CompletedProcess(arguments, 0, stdout=json.dumps({"id":123,"tag_name":"v"+self.version,"draft":True}), stderr="")
         elif arguments[:3] == ["gh", "release", "upload"]:
             name = Path(arguments[4]).name
             descriptor = next(item for item in self.descriptors if item["name"] == name)
@@ -160,7 +163,7 @@ class PublishingTests(unittest.TestCase):
             return PUBLISHER.publish_assets(argparse.Namespace(directory=str(self.directory), repo=self.repository, allow_create_tag=True))
 
     def mutations(self):
-        return [call for call in self.calls if call[:2] == ["gh", "release"] and call[2] != "download"]
+        return [call for call in self.calls if (call[:2] == ["gh", "release"] and call[2] != "download") or (call[:4] == ["gh", "api", "--method", "POST"] and call[4] == f"repos/{self.repository}/releases")]
 
     def application_update(self):
         self.source_report.update(releaseKind="application-update", componentSources=[])
