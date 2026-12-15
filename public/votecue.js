@@ -60,6 +60,33 @@
     const d = scale > 0 ? 10n ** BigInt(scale) : 1n;
     return Number((n + d - 1n) / d);
   }
+  // Warnings are private to the VoteCue controller. They are never part of an
+  // audience snapshot or ProPresenter message, and never block vote updates.
+  function attendanceWarning(session) {
+    const members = Number(session?.membersPresent);
+    if (!Number.isSafeInteger(members) || members < 1) return '';
+    const continued = 'The live audience results remain visible; review the tally if necessary.';
+    if (session.sessionType === 'motion') {
+      const votes = ['For','Against','Abstain'].reduce((sum, side) => sum + (Number(session.motionVotes?.[side]) || 0), 0);
+      if (votes < members) return '';
+      return 'Operator only — ' + votes + ' motion votes ' + (votes === members ? 'equal' : 'exceed') +
+        ' the ' + members + ' members present. ' + continued;
+    }
+    const candidates = Array.isArray(session.candidates) ? session.candidates : [];
+    const papers = Number(session.wholePapers) || 0;
+    const atLimit = candidates.find(candidate => (Number(candidate.votes) || 0) + papers >= members);
+    if (atLimit) {
+      const tally = (Number(atLimit.votes) || 0) + papers;
+      return 'Operator only — ' + atLimit.name + ' has ' + atLimit.votes + ' votes' +
+        (papers ? ' plus ' + papers + ' whole no-vote papers' : '') +
+        '; this ' + (tally === members ? 'equals' : 'exceeds') +
+        ' the ' + members + ' members present. ' + continued;
+    }
+    const selections = candidates.reduce((sum, candidate) => sum + (Number(candidate.votes) || 0), 0) + papers;
+    if (selections < members) return '';
+    return 'Operator only — ' + selections + ' selections ' + (selections === members ? 'equal' : 'exceed') +
+      ' the ' + members + ' members present. Multiple selections per voter may be expected. ' + continued;
+  }
   function emptySession() {
     return {version:2,sessionTitle:'',sessionType:'election',membersPresent:0,thresholdPct:null,candidateOrder:'default',churchName:'',candidates:[],motionVotes:{For:0,Against:0,Abstain:0},wholePapers:0,auditLog:[],logoDataUrl:'',ballotLogoDataUrl:'',ballotLetterheadDataUrl:'',ballotNameSize:'auto',ballotCustomTitle:'',ballotCustomDate:'',ballotCustomInstructions:'',ballotCustomFooter:'',viewMode:'list',sessionStartTime:null};
   }
@@ -152,14 +179,14 @@
       </section>
       <section class="vc-card vc-counting">
         <div class="vc-section-heading"><h2 id="vc-count-heading">Candidates</h2><div class="vc-list-options" id="vc-list-options"><label for="vc-order">Order<select id="vc-order"><option value="default">Added order</option><option value="alpha">Name A–Z</option><option value="leading">Most votes</option></select></label><label for="vc-view">Layout<select id="vc-view"><option value="list">List</option><option value="grid">Cards</option></select></label></div></div>
+        <p id="vc-tally-warning" class="vc-warning vc-attendance-warning" role="alert" aria-live="assertive" hidden></p>
         <form id="vc-candidate-form" class="vc-add-form" novalidate><label for="vc-candidate-name">Candidate name<input id="vc-candidate-name" type="text" maxlength="200" autocomplete="off" placeholder="Full name" required></label><label for="vc-candidate-role">Role <span class="vc-optional">(optional)</span><input id="vc-candidate-role" type="text" maxlength="200" autocomplete="off" placeholder="e.g. Deacon"></label><button type="submit" id="vc-add-candidate" class="vc-button vc-primary">Add candidate</button></form>
         <div id="vc-add-status" class="vc-add-status" role="status" aria-live="polite"></div>
         <div id="vc-candidate-list" class="vc-candidate-list"></div>
         <div id="vc-motion-list" class="vc-motion-list" hidden></div>
         <div id="vc-no-votes" class="vc-no-votes"><div><strong>Whole no-vote papers</strong><p>Ballots with every candidate crossed out.</p></div><div id="vc-no-vote-controls"></div></div>
         <div class="vc-count-footer"><span id="vc-total">No candidates yet</span><button type="button" class="vc-link vc-danger-link" id="vc-reset-votes">Reset counts</button></div>
-        <p id="vc-tally-warning" class="vc-warning" role="status" hidden></p>
-      </section>
+       </section>
       <details class="vc-card vc-details" id="vc-print-tools"><summary>Print previews & backup</summary><div class="vc-details-content"><p class="vc-help vc-print-guidance">Preview your documents in your default browser, then use the browser’s Print command (Ctrl+P) or Save as PDF.</p><div class="vc-tool-buttons"><button type="button" class="vc-button" id="vc-print-ballot">Preview ballot</button><button type="button" class="vc-button" id="vc-print-scrutineer">Preview scrutineer sheet</button><button type="button" class="vc-button" id="vc-print-results">Preview results</button></div><label class="vc-check"><input id="vc-report-audit" type="checkbox">Include activity history in the results report</label><div class="vc-tool-buttons vc-backup-tools"><button type="button" class="vc-button" id="vc-export-backup">Save backup</button><button type="button" class="vc-button" id="vc-import-backup">Import session</button><button type="button" class="vc-link vc-danger-link" id="vc-new-session">New session</button><input id="vc-import-file" type="file" accept=".json,application/json" hidden></div><p class="vc-help">Backups include the tally, activity history and ballot settings. Older AGM session files can be imported.</p></div></details>
       <details class="vc-card vc-details" id="vc-customize"><summary>Ballot & branding</summary><div class="vc-details-content">
         <label for="vc-church-name">Church or organisation<input id="vc-church-name" maxlength="300" placeholder="Optional"></label>
@@ -221,12 +248,10 @@
     function renderFooter() {
       const total = state.sessionType === 'election' ? state.candidates.reduce((n,c) => n+c.votes,0) : Object.values(state.motionVotes).reduce((n,c) => n+c,0);
       get('vc-total').textContent = state.sessionType === 'election' ? `${state.candidates.length} candidate${state.candidates.length === 1 ? '' : 's'} · ${total} selections recorded` : `${total} votes counted`;
-      let warning = '';
-      if (state.membersPresent) {
-        if (state.sessionType === 'motion' && total > state.membersPresent) warning = 'The motion total exceeds the members present. Correct it before showing live counts.';
-        if (state.sessionType === 'election' && state.candidates.some(c => c.votes + state.wholePapers > state.membersPresent)) warning = 'A candidate count plus whole no-vote papers exceeds the members present. Correct it before showing live counts.';
-      }
-      get('vc-tally-warning').hidden = !warning; get('vc-tally-warning').textContent = warning;
+      const warning = attendanceWarning(state);
+      const banner = get('vc-tally-warning');
+      if (banner.textContent !== warning) banner.textContent = warning;
+      banner.hidden = !warning;
       settleCandidateOrder();
     }
     function settleCandidateOrder() {
@@ -414,7 +439,7 @@
     renderAll();
     return Object.freeze({restore,snapshot,commitPending,exportBackup,validate:validateSession,printDocument:(kind,opts)=>buildPrintDocument(kind,snapshot(),opts)});
   }
-  const api=Object.freeze({create,validateSession,thresholdFor,buildPrintDocument,emptySession});
+  const api=Object.freeze({create,validateSession,thresholdFor,buildPrintDocument,emptySession,attendanceWarning});
   if(typeof module==='object'&&module.exports)module.exports=api;
   if(global)global.ChurchKitVoteUI=api;
 })(typeof window!=='undefined'?window:null);

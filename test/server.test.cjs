@@ -154,19 +154,25 @@ test('negative or fractional tallies fail before saving and leave the previous s
   assert.equal(current.json.session.candidates[0].votes, 67);
 });
 
-test('publication rejects impossible candidate and motion totals without exposing the draft', async t => {
+test('attendance limit is a non-blocking operator check for published candidate and motion results', async t => {
   const f = await fixture(t);
-  const invalid = session({candidates: [{id: 1, name: 'Alice', votes: 99}], wholePapers: 2});
-  assert.equal((await f.save(invalid, 0)).status, 200, 'in-progress draft may be saved for correction');
-  assert.equal((await f.publish(1)).status, 400);
-  assert.equal((await f.request('/api/output')).json.mode, 'blank');
+  const over = session({candidates: [{id: 1, name: 'Alice', votes: 101}], wholePapers: 2});
+  assert.equal((await f.save(over, 0)).status, 200);
+  assert.equal((await f.publish(1)).status, 200);
+  let publicOutput = (await f.request('/api/output')).json;
+  assert.equal(publicOutput.mode, 'results');
+  assert.equal(publicOutput.candidates[0].votes, 101);
+  assert.ok(!JSON.stringify(publicOutput).includes('Operator only'));
   const motion = session({sessionType: 'motion', motionVotes: {For: 60, Against: 30, Abstain: 11}});
   assert.equal((await f.save(motion, 1)).status, 200);
-  assert.equal((await f.publish(2)).status, 400);
+  assert.equal((await f.publish(2)).status, 200);
+  publicOutput = (await f.request('/api/output')).json;
+  assert.equal(publicOutput.mode, 'results');
+  assert.equal(publicOutput.candidates.reduce((total, candidate) => total + candidate.votes, 0), 101);
   const noMembers = session({membersPresent: 0});
   assert.equal((await f.save(noMembers, 2)).status, 200);
-  assert.equal((await f.publish(3)).status, 400);
-  assert.equal(f.calls.length, 0);
+  assert.equal((await f.publish(3)).status, 400, 'attendance is still required to start publication');
+  assert.equal((await f.request('/api/output')).json.mode, 'results', 'failed publication preserves the previous audience screen');
 });
 
 test('published results remain a fixed snapshot until explicitly republished', async t => {
@@ -393,16 +399,32 @@ test('show counting streams saved changes, hide removes candidate data, and rest
   assert.equal(f.calls.length,0,'live web display does not repeatedly trigger ProPresenter Messages');
 });
 
-test('an invalid live tally is saved privately and hides counting until deliberately shown again', async t => {
-  const f=await fixture(t); await f.save(session(),0);
-  await f.request('/api/election/counting',{method:'POST',authorized:true,data:{revision:1,show:true}});
-  const invalid=session();invalid.candidates[0].votes=101;
-  const response=await f.save(invalid,1);
-  assert.equal(response.status,200);assert.equal(response.json.session.candidates[0].votes,101);
-  assert.equal(response.json.counting.visible,false);assert.match(response.json.counting.error,/exceed/);
-  assert.equal(response.json.output.mode,'counting');assert.equal(response.json.output.candidates,undefined);
-  const corrected=await f.save(session(),2);assert.equal(corrected.json.counting.visible,false);
-  assert.equal((await f.request('/api/output')).json.mode,'counting');
+test('reaching and exceeding attendance never hides an active live audience screen', async t => {
+  const f=await fixture(t);
+  assert.equal((await f.save(session(),0)).status,200);
+  const shown=await f.request('/api/election/counting',{method:'POST',authorized:true,data:{revision:1,show:true}});
+  assert.equal(shown.status,200);
+  assert.equal(shown.json.counting.visible,true);
+  let revision=1;
+  for (const votes of [100, 101, 120, 99]) {
+    const changed=session({candidates:[{id:1,name:'Alice Example',role:'Secretary',votes},{id:2,name:'Bob Example',role:'Treasurer',votes:22}]});
+    const saved=await f.save(changed,revision++);
+    assert.equal(saved.status,200);
+    assert.equal(saved.json.counting.visible,true,'live setting must not flip off at or beyond attendance');
+    assert.equal(saved.json.counting.error,null);
+    const audience=(await f.request('/api/output')).json;
+    assert.equal(audience.mode,'results','audience must never be replaced by the counting screen');
+    assert.equal(audience.live,true);
+    assert.equal(audience.candidates[0].votes,votes,'audience still receives the latest vote');
+    assert.equal(audience.warning,undefined,'operator warning must not reach the audience');
+    assert.equal(audience.auditLog,undefined);
+  }
+  const motion=session({sessionType:'motion',motionVotes:{For:75,Against:25,Abstain:1}});
+  const updated=await f.save(motion,revision);
+  assert.equal(updated.status,200);
+  assert.equal(updated.json.counting.visible,true);
+  assert.equal((await f.request('/api/output')).json.mode,'results');
+  assert.equal((await f.request('/api/output')).json.candidates.reduce((a,c)=>a+c.votes,0),101);
 });
 
 test('saved designs update the audience, private drafts survive restart without becoming visible', async t => {

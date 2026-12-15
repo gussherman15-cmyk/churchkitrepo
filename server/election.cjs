@@ -54,8 +54,10 @@ function validateForPublication(s) {
   if(s.membersPresent<1) throw new Error('Enter the number of members present before showing counting.');
   if(s.sessionType==='election') {
     if(!s.candidates.length) throw new Error('Add at least one candidate before showing counting.');
-    for(const c of s.candidates) if(c.votes+s.wholePapers>s.membersPresent) throw new Error(c.name+': votes plus whole no-vote papers exceed the members present. Check the tally.');
-  } else if(Object.values(s.motionVotes).reduce((a,b)=>a+b,0)>s.membersPresent) throw new Error('Motion votes exceed the members present. Check the tally.');
+    // A tally at or over attendance is a non-blocking operator warning.
+    // Multi-seat elections may legitimately record several selections per voter.
+    // Do not reject or hide the audience output for this reason.
+  }
 }
 function publicSnapshot(s, mode='results') {
   if(!['results','counting','blank'].includes(mode)) throw new Error('Invalid output mode.');
