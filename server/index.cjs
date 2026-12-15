@@ -63,8 +63,14 @@ function createChurchKitServer(options={}){
  function setCounting(visible,error=null){counting={visible,error};emit('counting',counting);}
  function refreshLiveCount(){
   if(counting.visible){
-   try{setOutput({...Election.publicSnapshot(election.session,'results'),live:true});}
-   catch(error){setCounting(false,'Counting hidden: '+error.message);setOutput(Election.publicSnapshot(election.session,'counting'));}
+   try {
+    setOutput({...Election.publicSnapshot(election.session,'results'),live:true});
+    if(counting.error)setCounting(true);
+   } catch(error) {
+    // Keep the last valid audience frame and the operator's live-count setting.
+    // A save/validation problem must not forcibly switch to a waiting screen.
+    setCounting(true,'Live results were preserved, but could not refresh: '+error.message);
+   }
   }else if(output.mode==='counting')setOutput(Election.publicSnapshot(election.session,'counting'));
  }
  function startEvents(req,res,clients,publicOnly=false){

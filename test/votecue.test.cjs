@@ -45,3 +45,19 @@ test('passing threshold is optional and older saved threshold percentages are pr
  const withThreshold=VoteCue.buildPrintDocument('results',{...noThreshold,thresholdPct:50});
  assert.match(withThreshold,/<th>Threshold<\/th>/);
 });
+
+test('attendance threshold generates only a non-blocking private controller warning', () => {
+ const base = VoteCue.validateSession({membersPresent:100,candidates:[{name:'Anna',votes:50},{name:'Ben',votes:40}]});
+ assert.equal(VoteCue.attendanceWarning(base),'');
+ const atLimit = {...base,candidates:[{...base.candidates[0],votes:100}]};
+ assert.match(VoteCue.attendanceWarning(atLimit),/Operator only.*equals.*members present/);
+ const overLimit = {...base,candidates:[{...base.candidates[0],votes:105}]};
+ assert.match(VoteCue.attendanceWarning(overLimit),/exceeds.*members present/);
+ const multiChoice = {...base,candidates:[{...base.candidates[0],votes:70},{...base.candidates[1],votes:50}]};
+ assert.match(VoteCue.attendanceWarning(multiChoice),/Multiple selections per voter may be expected/);
+ const motion = {...base,sessionType:'motion',motionVotes:{For:60,Against:35,Abstain:5}};
+ assert.match(VoteCue.attendanceWarning(motion),/100 motion votes equal/);
+ assert.match(VoteCue.attendanceWarning({...motion,motionVotes:{For:60,Against:40,Abstain:5}}),/105 motion votes exceed/);
+ assert.equal(VoteCue.attendanceWarning({...motion,membersPresent:0}), '');
+ assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname,'..','public/votecue.css'),'utf8'),/vc-attendance-warning/);
+});
