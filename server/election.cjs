@@ -12,7 +12,7 @@ function thresholdFor(members,percentage) {
   const denominator=scale>0?10n**BigInt(scale):1n;
   return Number((numerator+denominator-1n)/denominator);
 }
-function emptySession() { return {version:1,sessionTitle:'',sessionType:'election',membersPresent:0,thresholdPct:67,candidateOrder:'default',churchName:'',candidates:[],motionVotes:{For:0,Against:0,Abstain:0},wholePapers:0,auditLog:[],logoDataUrl:'',ballotLogoDataUrl:'',ballotLetterheadDataUrl:'',ballotNameSize:'auto',viewMode:'list',sessionStartTime:null}; }
+function emptySession() { return {version:1,sessionTitle:'',sessionType:'election',membersPresent:0,thresholdPct:null,candidateOrder:'default',churchName:'',candidates:[],motionVotes:{For:0,Against:0,Abstain:0},wholePapers:0,auditLog:[],logoDataUrl:'',ballotLogoDataUrl:'',ballotLetterheadDataUrl:'',ballotNameSize:'auto',viewMode:'list',sessionStartTime:null}; }
 function validateSession(input) {
   if(!input||typeof input!=='object'||Array.isArray(input)) throw new Error('Invalid election session.');
   const s=emptySession();
@@ -20,9 +20,13 @@ function validateSession(input) {
   s.sessionType=input.sessionType||'election';
   s.sessionTitle=text(input.sessionTitle,300); s.churchName=text(input.churchName,300);
   s.membersPresent=integer(input.membersPresent||0,'Members present');
-  const pct=Number(input.thresholdPct??67);
-  if(!Number.isFinite(pct)||pct<=0||pct>100) throw new Error('Threshold must be greater than 0 and no more than 100%.');
-  s.thresholdPct=pct;
+  if(input.thresholdPct == null || input.thresholdPct === '') s.thresholdPct=null;
+  else {
+    if(typeof input.thresholdPct !== 'number' && typeof input.thresholdPct !== 'string') throw new Error('Threshold must be a number or left blank.');
+    const pct=Number(input.thresholdPct);
+    if(!Number.isFinite(pct)||pct<=0||pct>100) throw new Error('Threshold must be greater than 0 and no more than 100%.');
+    s.thresholdPct=pct;
+  }
   s.candidateOrder=['default','alpha','leading'].includes(input.candidateOrder)?input.candidateOrder:'default';
   if(!Array.isArray(input.candidates)||input.candidates.length>200) throw new Error('Use up to 200 candidates.');
   const ids=new Set();
@@ -63,14 +67,18 @@ function publicSnapshot(s, mode='results') {
   const candidates=s.sessionType==='motion'?['For','Against','Abstain'].map(name=>({id:name,name,role:'',votes:s.motionVotes[name]})):structuredClone(s.candidates);
   if(s.candidateOrder==='alpha') candidates.sort((a,b)=>a.name.localeCompare(b.name));
   if(s.candidateOrder==='leading') candidates.sort((a,b)=>b.votes-a.votes);
-  const threshold=thresholdFor(s.membersPresent,s.thresholdPct);
+  const threshold=s.thresholdPct === null ? null : thresholdFor(s.membersPresent,s.thresholdPct);
   return {...base,sessionType:s.sessionType,membersPresent:s.membersPresent,thresholdPct:s.thresholdPct,threshold,candidates,total:candidates.reduce((sum,c)=>sum+c.votes,0),wholePapers:s.wholePapers};
 }
 function resultsText(snapshot) {
   if(snapshot.mode==='counting') return 'Votes are being counted. Results will be announced shortly.';
   if(snapshot.mode!=='results') return '';
-  const rows=snapshot.candidates.map(c=>`${c.name}: ${c.votes} (${(c.votes/snapshot.membersPresent*100).toFixed(1)}% of members present)${snapshot.sessionType==='election'&&c.votes>=snapshot.threshold?' — threshold reached':''}`);
-  if(snapshot.sessionType==='election') rows.push(`\n${snapshot.thresholdPct}% of ${snapshot.membersPresent} members present = ${snapshot.threshold} votes required.`, `Whole no-vote papers: ${snapshot.wholePapers}`);
+  const rows=snapshot.candidates.map(c=>`${c.name}: ${c.votes} (${(c.votes/snapshot.membersPresent*100).toFixed(1)}% of members present)${snapshot.sessionType==='election'&&snapshot.threshold !== null && c.votes>=snapshot.threshold?' — threshold reached':''}`);
+  if(snapshot.sessionType==='election') {
+    if(snapshot.threshold !== null) rows.push(`\n${snapshot.thresholdPct}% of ${snapshot.membersPresent} members present = ${snapshot.threshold} votes required.`);
+    else rows.push('\nNo passing threshold has been set.');
+    rows.push(`Whole no-vote papers: ${snapshot.wholePapers}`);
+  }
   return rows.join('\n');
 }
 module.exports={emptySession,validateSession,validateForPublication,publicSnapshot,resultsText,thresholdFor};
