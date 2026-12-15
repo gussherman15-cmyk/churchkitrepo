@@ -172,6 +172,17 @@ async function scriptureAction(route,body){
 async function showScripture(selection){const reference=String(selection?.reference??selection?.projectionLabel??selection?.label??'').trim(),text=String(selection?.projectionText??selection?.text??'').trim();if(!reference||!text)throw new Error('Choose a verse with a reference and text first.');return scriptureAction('/api/output/scripture',{reference,text,churchName:settings.churchName||''});}
 async function hideScripture(){return scriptureAction('/api/output/clear',{kind:'scripture'});}
 run($('#copy-output'),async()=>{await navigator.clipboard.writeText(bootstrapData.outputUrl);toast('Audience output address copied.');});
+function fixedOutputAddress() {
+ const pageInput=$('#output-page-number');
+ const requested=Number(pageInput.value);
+ const page=Number.isSafeInteger(requested)&&requested>=1&&requested<=99999?requested:1;
+ pageInput.value=String(page);
+ const url=new URL(bootstrapData.outputUrl);
+ url.searchParams.set('page',String(page));
+ return url.href;
+}
+$('#output-page-number').addEventListener('input',()=>{$('#output-page-address').textContent=fixedOutputAddress();});
+run($('#copy-output-page'),async()=>{const address=fixedOutputAddress();await navigator.clipboard.writeText(address);toast('Fixed results page address copied.');});
 run($('#export-slide'),async()=>{if(!window.churchkitDesktop)throw new Error('PNG slide export is available in the Windows desktop app.');if(outputState.mode==='blank')throw new Error('Show a screen before exporting a slide.');const result=await window.churchkitDesktop.exportSlide();if(!result.cancelled)toast('Slide exported: '+result.file);});
 async function checkTools(force=false){
  if(mediaToolsRequest)return mediaToolsRequest;
@@ -210,7 +221,7 @@ window.addEventListener('message',event=>{
 });
 async function init(){
  try{performance.mark('churchkit:bootstrap-start');bootstrapData=await request('/api/bootstrap');performance.mark('churchkit:bootstrap-ready');settings=bootstrapData.settings;session=bootstrapData.election.session;electionRevision=bootstrapData.election.revision;outputState=bootstrapData.output;countingState=bootstrapData.counting||{visible:false,error:null};mediaJobs=bootstrapData.media;fillSettings();restoreVote();updatePrivatePreview();displayOutputStatus();renderJobs();window.ChurchKitUpdates?.setVersion(bootstrapData.version);
- $('#output-address').textContent=bootstrapData.outputUrl;$('#data-path').textContent=bootstrapData.paths.dataDir;$('#media-path').textContent=bootstrapData.paths.mediaDir;$('#tools-path').textContent=bootstrapData.paths.toolsDir;
+ $('#output-address').textContent=bootstrapData.outputUrl;$('#output-page-address').textContent=fixedOutputAddress();$('#data-path').textContent=bootstrapData.paths.dataDir;$('#media-path').textContent=bootstrapData.paths.mediaDir;$('#tools-path').textContent=bootstrapData.paths.toolsDir;
  $('#today').textContent=new Date().toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
  go(location.hash.slice(1)||'overview');
  if(settings.propresenter?.scriptureMessageId||settings.propresenter?.electionMessageId)checkPP().catch(()=>{});

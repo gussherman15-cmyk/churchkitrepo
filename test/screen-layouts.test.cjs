@@ -165,3 +165,17 @@ test('Kumbh Sans is included locally with its separate font licence', () => {
   assert.match(fs.readFileSync(path.join(__dirname,'..','public/fonts/OFL-KumbhSans.txt'),'utf8'),/SIL OPEN FONT LICENSE Version 1[.]1/);
   assert.match(fs.readFileSync(path.join(__dirname,'..','public/screen-renderer.css'),'utf8'),/@font-face/);
 });
+
+test('leading, regular, track and threshold bar colours can be chosen separately', () => {
+ const layouts=Layouts.defaultLayouts(), bars=layouts.results.elements.find(item=>item.type==='bars');
+ bars.barColor='#123456';bars.leaderColor='#abcdef';bars.reachedColor='#fedcba';bars.trackColor='#222222';
+ const accepted=Layouts.validateLayouts(layouts).results.elements.find(item=>item.type==='bars');
+ assert.equal(accepted.barColor,'#123456');
+ assert.equal(accepted.leaderColor,'#abcdef');
+ assert.equal(accepted.reachedColor,'#fedcba');
+ assert.equal(accepted.trackColor,'#222222');
+ bars.leaderColor='purple';
+ assert.throws(()=>Layouts.validateLayouts(layouts),/colour/);
+ delete bars.leaderColor;
+ assert.equal(Layouts.validateLayouts(layouts).results.elements.find(item=>item.type==='bars').leaderColor,'#fedcba','legacy layouts inherit the selected threshold colour');
+});

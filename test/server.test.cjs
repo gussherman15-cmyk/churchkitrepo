@@ -521,3 +521,15 @@ test('two editor windows cannot overwrite, delete or publish over a newer privat
   const fresh=await f.request('/api/layouts',{method:'POST',authorized:true,data:{revision:0,draftRevision:2,layouts}});
   assert.equal(fresh.status,200);assert.equal(fresh.json.revision,1);assert.equal(fresh.json.draftRevision,0);
 });
+
+test('elections publish without a passing threshold while preserving legacy rules', () => {
+ const base=Election.validateSession(session({thresholdPct:null}));
+ const snapshot=Election.publicSnapshot(base);
+ assert.equal(snapshot.thresholdPct,null);
+ assert.equal(snapshot.threshold,null);
+ assert.doesNotMatch(Election.resultsText(snapshot),/threshold reached/);
+ assert.match(Election.resultsText(snapshot),/No passing threshold/);
+ const legacy=Election.publicSnapshot(Election.validateSession(session({thresholdPct:67})));
+ assert.equal(legacy.threshold,67);
+ assert.match(Election.resultsText(legacy),/threshold reached/);
+});

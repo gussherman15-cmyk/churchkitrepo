@@ -107,6 +107,8 @@ Use **Edit screen** in the audience panel to design the vote-count screen. Open 
 
 - `http://127.0.0.1:47821/output` — recommended low-power live output (default).
 - `http://127.0.0.1:47821/output?lite=1` — explicit low-power mode.
+- `http://127.0.0.1:47821/output?page=1` — pin ProPresenter to results page one (candidates 1–14).
+- `http://127.0.0.1:47821/output?page=2` — independently show results page two (candidates 15–28). Both pages update live without rotating; higher page numbers also work. If the election has fewer pages, the last available page is displayed.
 - `http://127.0.0.1:47821/output?animate=1` — smooth vote/count transitions (higher resource use).
 - `http://127.0.0.1:47821/output?lite=0` — same full-motion mode for compatibility.
 

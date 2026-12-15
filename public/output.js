@@ -5,6 +5,10 @@ const exporting = query.has('export'), preview = query.has('preview') && window.
 // default live output static between meaningful changes, not a perpetual video.
 // ?animate=1 (or ?lite=0) restores the previous transition-heavy presentation.
 const lowPower = !preview && !exporting && (query.get('lite') === '1' || (query.get('lite') !== '0' && query.get('animate') !== '1'));
+// Fixed 1-based page links let two ProPresenter Web Page fills present separate
+// result pages without duplicated rotation or extra browser JavaScript.
+const requestedPage = query.get('page');
+const fixedPage = requestedPage !== null && /^[1-9]\d{0,4}$/.test(requestedPage) ? Number(requestedPage) - 1 : null;
 const PAGE_DURATION = 10000, POLL_DELAY = lowPower ? 1500 : 500, PAINT_INTERVAL = 100;
 const renderer = window.ChurchKitScreenRenderer.create(document.getElementById('output'));
 let resolveReady, latest = null, pageStarted = Date.now(), paintedPage = -1, cycleKey = '', lastId = null;
@@ -37,7 +41,7 @@ function acceptSnapshot(value) {
 }
 function currentPage() {
   const pages = ChurchKitLayouts.pageCount(latest, latest?.layout);
-  return exporting ? 0 : Math.floor((Date.now() - pageStarted) / PAGE_DURATION) % pages;
+  return exporting ? 0 : fixedPage !== null ? Math.min(fixedPage, pages - 1) : Math.floor((Date.now() - pageStarted) / PAGE_DURATION) % pages;
 }
 function paintCurrent() {
   if (!latest) return;
@@ -53,7 +57,7 @@ function paintCurrent() {
 }
 function schedulePages() {
   clearTimeout(pageTimer); pageTimer = null;
-  if (preview || exporting || !latest || ChurchKitLayouts.pageCount(latest, latest.layout) <= 1) return;
+  if (preview || exporting || fixedPage !== null || !latest || ChurchKitLayouts.pageCount(latest, latest.layout) <= 1) return;
   const remaining = PAGE_DURATION - (Date.now() - pageStarted) % PAGE_DURATION;
   pageTimer = setTimeout(() => { paintCurrent(); schedulePages(); }, Math.max(25, remaining));
 }
