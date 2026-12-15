@@ -17,7 +17,7 @@ function createAudioCue({port=PORT}={}){
  }
  async function start(ip){
   if(server)throw Error('Stop the existing broadcast first.');
-  if(!networks().some(n=>n.address===ip))throw Error('Choose the Wi-Fi or Ethernet interface used by your listeners.');
+  if(!networks().some(n=>n.address===ip))throw Error('Choose the private network interface (Wi-Fi or Ethernet) used by your listeners.');
   address=ip;token=randomBytes(6).toString('base64url');error='';frames=0;peak=0;
   const current=http.createServer((req,res)=>{
    res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Content-Type-Options','nosniff');
