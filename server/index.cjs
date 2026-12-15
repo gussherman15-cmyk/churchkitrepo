@@ -10,6 +10,7 @@ const Layouts=require('../public/screen-layouts.js');
 const {createProPresenterLink}=require('./propresenter.cjs');
 const {createMediaManager}=require('./media.cjs');
 const {createChromeSpeechBridge}=require('./chrome-speech.cjs');
+const {createAudioCue}=require('./audio-cue.cjs');
 const APP_VERSION=require('../package.json').version;
 const DEFAULT_SETTINGS={churchName:'',propresenter:{host:'127.0.0.1',port:1025,scriptureMessageId:'',electionMessageId:'',referenceToken:'Reference',verseToken:'Verse',titleToken:'Title',resultsToken:'Results'}};
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.ttf':'font/ttf','.json':'application/json','.mp4':'video/mp4','.mp3':'audio/mpeg'};
@@ -88,6 +89,7 @@ function createChurchKitServer(options={}){
  function assertOutputIdle(){if(publishing)throw Object.assign(new Error('An output change is already in progress. Wait for it to finish.'),{statusCode:409});}
  const pp=options.pp||createProPresenterLink({getConfig:()=>settings.propresenter});
  const media=options.media||createMediaManager({dataDir,mediaDir,toolsDir,onChange:jobs=>emit('media',jobs)});
+ const audio=createAudioCue();
  const speech=createChromeSpeechBridge({launcher:options.chromeSpeechLauncher,...options.chromeSpeechOptions});
  function json(res,value,status=200){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value));}
  async function body(req,limit=16*1024*1024){
@@ -136,6 +138,10 @@ function createChurchKitServer(options={}){
      if(updateFrozen)return json(res,{error:'ChurchKit is saving and restarting for an update. Try again after it opens.'},503);
      activeWrites++;countedWrite=true;
     }
+    if(p==='/api/audio/status'&&req.method==='GET')return json(res,audio.status());
+    if(p==='/api/audio/start'&&req.method==='POST')return json(res,await audio.start((await body(req,4096)).address));
+    if(p==='/api/audio/stop'&&req.method==='POST'){await body(req,4096);await audio.stop();return json(res,audio.status());}
+    if(p==='/api/audio/frame'&&req.method==='POST'){audio.push((await body(req,50000)).data);return json(res,{ok:true});}
     if(p==='/api/chrome-speech/status'&&req.method==='GET')return json(res,await speech.status());
     if(p==='/api/chrome-speech/start'&&req.method==='POST')return json(res,await speech.start(await body(req,16384)));
     if(p==='/api/chrome-speech/stop'&&req.method==='POST')return json(res,speech.stop(await body(req,16384)));
@@ -262,6 +268,7 @@ function createChurchKitServer(options={}){
  }
  const server=http.createServer(handler);server.requestTimeout=45000;server.headersTimeout=15000;
  function assertCanUpdate(){
+  if(audio.status().active)throw new Error('Stop AudioCue broadcasting before updating.');
   if(speech.recording)throw new Error('Stop Chrome speech recording and let the last phrase save before updating.');
   if(publishing||activeWrites)throw new Error('Wait for the current save, media check or ProPresenter operation to finish before updating.');
   if(media.list().some(job=>['queued','running','processing','downloading'].includes(job.status)))throw new Error('Finish or cancel the active MediaCue downloads before updating.');
@@ -271,7 +278,7 @@ function createChurchKitServer(options={}){
   freezeForUpdate(){assertCanUpdate();updateFrozen=true;},
   cancelUpdate(){updateFrozen=false;},
   async listen(port=47821){await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',()=>{server.removeListener('error',reject);resolve();});});serverPort=server.address().port;origin='http://127.0.0.1:'+serverPort;speech.setOrigin(origin);return origin;},
-  async close(){await speech.close();for(const res of [...eventClients.keys(),...outputClients.keys()])res.end();await media.shutdown();await new Promise(resolve=>server.close(resolve));}
+  async close(){await audio.stop();await speech.close();for(const res of [...eventClients.keys(),...outputClients.keys()])res.end();await media.shutdown();await new Promise(resolve=>server.close(resolve));}
  };
 }
 if(require.main===module){

@@ -19,9 +19,9 @@ window.ChurchKitBridge={request,getSettings:async()=>settings,notify:toast,showS
  const popup=window.open('','_blank');if(!popup)throw new Error('Allow pop-ups to open the print preview in your browser.');popup.document.open();popup.document.write(html);popup.document.close();popup.focus();return true;
 }};
 function go(view,layoutMode){
- if(!['overview','scripture','election','media','presenter','layouts','settings'].includes(view))return;
+ if(!['overview','scripture','election','media','audio','presenter','layouts','settings'].includes(view))return;
  currentView=view;$$('.view').forEach(el=>el.classList.toggle('active',el.id==='view-'+view));$$('.nav-item[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===view));
- $('#view-name').textContent={overview:'Overview',scripture:'VerseCue',election:'VoteCue',media:'MediaCue',presenter:'PresenterLink',layouts:'Screen layouts',settings:'Settings & setup'}[view];
+ $('#view-name').textContent={overview:'Overview',scripture:'VerseCue',election:'VoteCue',media:'MediaCue',audio:'AudioCue',presenter:'PresenterLink',layouts:'Screen layouts',settings:'Settings & setup'}[view];
  if(view==='scripture'&&!verseLoaded){verseLoaded=true;$('#verse-frame').src='/modules/versecue.html';}
  $('main').scrollTop=0;
  history.replaceState(null,'','#'+view);
