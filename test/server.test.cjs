@@ -245,7 +245,7 @@ test('ProPresenter errors preserve uncertainty and do not mark a new snapshot as
 
 test('ProPresenter publication uses approved result text and clear targets only the election Message', async t => {
   const f = await fixture(t);
-  await f.save(session(), 0);
+  await f.save(session({thresholdPct:67}), 0);
   const result = await f.publish(1, 'results', 'propresenter');
   assert.equal(result.status, 200);
   const [kind, payload] = f.calls.at(-1);
@@ -265,7 +265,8 @@ test('election thresholds use inclusive percentage boundaries and round fraction
     const snapshot = Election.publicSnapshot(current);
     assert.equal(snapshot.threshold, expected, `${thresholdPct}% of ${membersPresent} members`);
   }
-  const boundary = Election.publicSnapshot(Election.validateSession(session()));
+  const boundary = Election.publicSnapshot(Election.validateSession(session({thresholdPct:67})));
+
   assert.match(Election.resultsText(boundary), /Alice Example: 67.*threshold reached/);
   assert.doesNotMatch(Election.resultsText(boundary).split('\n').find(line => line.startsWith('Bob Example')), /threshold reached/);
 });
