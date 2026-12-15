@@ -100,12 +100,12 @@
     }
     function makeRow(key) {
       const node = element('div', 'ck-bar-row'); node.dataset.candidateId = key;
-      const labels = element('div', 'ck-bar-labels'), name = element('span', 'ck-candidate-name');
+      const labels = element('div', 'ck-bar-labels'), name = element('span', 'ck-candidate-name'), leader = element('span', 'ck-leader-badge'); leader.hidden = true;
       const count = element('span', 'ck-vote-count'), number = element('strong', 'ck-count-number'), percent = element('span', 'ck-vote-percent');
       const role = element('div', 'ck-candidate-role'), track = element('div', 'ck-bar-track'), fill = element('div', 'ck-bar-fill');
       const delta = element('span', 'ck-vote-change'); delta.hidden = true; delta.setAttribute('aria-hidden', 'true');
-      count.append(number, percent, delta); labels.append(name, count); track.append(fill); node.append(labels, role, track);
-      return {node, labels, name, count, number, percent, role, track, fill, delta, target: null, displayed: 0, frame: null, changeAnimation: null};
+      count.append(number, percent, delta); labels.append(name, leader, count); track.append(fill); node.append(labels, role, track);
+      return {node, labels, name, leader, count, number, percent, role, track, fill, delta, target: null, displayed: 0, frame: null, changeAnimation: null};
     }
     function setCount(row, votes, animate) {
       if (row.target === votes) {
@@ -139,7 +139,8 @@
       const offsetTop = Math.max(0, (value.height - cellHeight * totalRows) / 2);
       const size = Math.min(chosenSize, Math.max(10, (cellHeight - 12) / (roles ? 2.8 : 2.1)));
       const leadingVotes = Math.max(0, ...rows.map(candidate => numericVotes(candidate.votes)));
-      const maximum = value.scaleMode === 'turnout' ? (snapshot.membersPresent > 0 ? snapshot.membersPresent : Math.max(1, leadingVotes)) : Math.max(1, leadingVotes);
+      const maximum = Layouts.barScaleMaximum(rows.map(candidate => numericVotes(candidate.votes)), snapshot.membersPresent, value.scaleMode);
+      const leaderCount = leadingVotes ? rows.filter(candidate => numericVotes(candidate.votes) === leadingVotes).length : 0;
       const required = threshold(snapshot);
       const allKeys = new Set(rows.map((candidate, index) => String(candidate.id ?? 'candidate-' + index)));
       const visibleKeys = new Set(); node.style.fontFamily = font(value.fontFamily);
@@ -153,10 +154,12 @@
         if (!row) { row = makeRow(key); record.rows.set(key, row); }
         const column = Math.floor(index / totalRows), position = index % totalRows, votes = numericVotes(candidate.votes);
         const reached = snapshot.sessionType !== 'motion' && snapshot.membersPresent > 0 && votes >= required;
+        const isLeader = snapshot.sessionType !== 'motion' && leadingVotes > 0 && votes === leadingVotes;
         row.node.style.width = px(columnWidth); row.node.style.height = px(cellHeight);
         row.node.style.transform = 'translate(' + (column * (columnWidth + gap)) + 'px,' + (offsetTop + position * cellHeight) + 'px)';
-        row.node.style.fontSize = px(size); row.node.style.color = palette.color; row.node.classList.toggle('is-reached', reached);
-        row.node.setAttribute('aria-label', String(candidate.name || '') + ', ' + votes + ' votes');
+        row.node.style.fontSize = px(size); row.node.style.color = palette.color; row.node.classList.toggle('is-reached', reached); row.node.classList.toggle('is-leading', isLeader);
+        row.leader.hidden = !isLeader; row.leader.textContent = leaderCount > 1 ? 'TIED LEAD' : 'LEADING';
+        row.node.setAttribute('aria-label', String(candidate.name || '') + ', ' + votes + ' votes' + (isLeader ? (leaderCount > 1 ? ', tied for lead' : ', leading') : ''));
         const name = String(candidate.name || ''), percent = snapshot.membersPresent > 0 ? (votes / snapshot.membersPresent * 100).toFixed(1) + '%' : '—', role = String(candidate.role || '');
         if (row.name.textContent !== name) row.name.textContent = name; row.count.style.color = palette.count;
         if (row.percent.textContent !== percent) row.percent.textContent = percent;
@@ -164,7 +167,7 @@
         if (row.role.textContent !== role) row.role.textContent = role; row.role.hidden = !roles || !candidate.role;
         row.role.style.color = palette.muted; row.role.style.top = px(size * 1.35 + 2);
         row.track.style.top = px(size * (roles ? 2.25 : 1.6) + 5); row.track.style.height = px(Math.max(4, Math.min(10, size * 0.26)));
-        row.track.style.backgroundColor = palette.track; row.fill.style.backgroundColor = reached ? palette.reached : palette.bar;
+        row.track.style.backgroundColor = palette.track; row.fill.style.backgroundColor = isLeader || reached ? palette.reached : palette.bar;
         row.fill.style.width = Math.min(100, votes / maximum * 100) + '%'; row.delta.style.color = palette.reached;
         setCount(row, votes, animate);
         if (node.children[index] !== row.node) node.insertBefore(row.node, node.children[index] || null);

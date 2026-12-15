@@ -12,7 +12,7 @@ const {createMediaManager}=require('./media.cjs');
 const {createChromeSpeechBridge}=require('./chrome-speech.cjs');
 const APP_VERSION=require('../package.json').version;
 const DEFAULT_SETTINGS={churchName:'',propresenter:{host:'127.0.0.1',port:1025,scriptureMessageId:'',electionMessageId:'',referenceToken:'Reference',verseToken:'Verse',titleToken:'Title',resultsToken:'Results'}};
-const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.json':'application/json','.mp4':'video/mp4','.mp3':'audio/mpeg'};
+const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.ttf':'font/ttf','.json':'application/json','.mp4':'video/mp4','.mp3':'audio/mpeg'};
 function createChurchKitServer(options={}){
  const dataDir=path.resolve(options.dataDir||process.env.CHURCHKIT_DATA_DIR||path.join(process.env.APPDATA||path.join(os.homedir(),'.config'),'ChurchKit'));
  const mediaDir=path.resolve(options.mediaDir||path.join(dataDir,'Media'));

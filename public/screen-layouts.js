@@ -135,6 +135,11 @@
     ]}
   });
   function defaultLayouts() { return clone(DEFAULTS); }
+  function barScaleMaximum(votes, membersPresent, scaleMode = 'leader') {
+    const highest = Math.max(0, ...(Array.isArray(votes) ? votes.slice(0, 200).map(value => Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0) : []));
+    if (scaleMode === 'turnout' && typeof membersPresent === 'number' && Number.isFinite(membersPresent) && membersPresent > 0) return membersPresent;
+    return Math.max(1, highest);
+  }
   function pageSizeForLayout(layout) {
     const sizes = (layout?.elements || []).filter(element => element.type === 'bars' && !element.hidden && element.opacity !== 0).map(element => element.pageSize || MAX_CANDIDATES_PER_PAGE);
     return sizes.length ? Math.max(1, Math.min(MAX_CANDIDATES_PER_PAGE, ...sizes)) : 0;
@@ -158,5 +163,5 @@
         {id: 5, name: 'Sarah Thomas', role: 'Council member', votes: 53}, {id: 6, name: 'Michael Clarke', role: 'Council member', votes: 41}
       ]};
   }
-  return Object.freeze({WIDTH, HEIGHT, FONT_FAMILIES, BINDINGS, MODES, MAX_CANDIDATES_PER_PAGE, MAX_IMAGE_BYTES, MAX_LIBRARY_BYTES, defaultLayouts, validateLayouts, pageSizeForLayout, pageCount, sampleSnapshot});
+  return Object.freeze({WIDTH, HEIGHT, FONT_FAMILIES, BINDINGS, MODES, MAX_CANDIDATES_PER_PAGE, MAX_IMAGE_BYTES, MAX_LIBRARY_BYTES, defaultLayouts, validateLayouts, barScaleMaximum, pageSizeForLayout, pageCount, sampleSnapshot});
 });

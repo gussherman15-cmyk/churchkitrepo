@@ -23,6 +23,15 @@ not include these executables in its release assets:
 
 Exact download URLs, versions, original archive SHA-256 hashes and installed-file hashes are retained in the manifest. The development source helper fetches those exact upstream releases and verifies them before installation. Those upstream projects are independent of ChurchKit.
 
+## Typeface: Kumbh Sans
+
+ChurchKit audience screens include the unmodified **Kumbh Sans** variable font,
+copyright 2020 The KumbhSans Project Authors. It is separately licensed under
+the **SIL Open Font License Version 1.1**. The font, its licence and changelog
+are bundled as `public/fonts/KumbhSans-variable.ttf`,
+`public/fonts/OFL-KumbhSans.txt`, and `public/fonts/FONTLOG-KumbhSans.txt`.
+Original source: https://github.com/google/fonts/tree/main/ofl/kumbhsans .
+
 ## Corresponding source
 
 `tools/source-manifest.json` records the source materials identified for the

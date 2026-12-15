@@ -1,3 +1,4 @@
+@font-face{font-family:"Kumbh Sans";src:url("/fonts/KumbhSans-variable.ttf") format("truetype");font-style:normal;font-weight:100 900;font-display:swap}
 .ck-screen,.ck-screen *{box-sizing:border-box}
 .ck-screen{position:relative;width:1920px;height:1080px;overflow:hidden;isolation:isolate;background:#000;color:#f0f2f4;font-family:"Kumbh Sans","Segoe UI",sans-serif;line-height:1.22;user-select:none;pointer-events:none}
 .ck-object{position:absolute;overflow:hidden;margin:0;padding:0;border:0}
@@ -18,3 +19,6 @@
 .ck-vote-change{position:absolute;right:0;top:100%;font-size:.68em;font-weight:700;line-height:1.1;pointer-events:none}
 .ck-screen[data-motion="off"] .ck-bar-row,.ck-screen[data-motion="off"] .ck-bar-fill{transition:none}
 @media(prefers-reduced-motion:reduce){.ck-bar-row,.ck-bar-fill{transition:none}.ck-vote-change{display:none!important}}
+
+.ck-leader-badge{flex:0 0 auto;color:#111b10;background:#b8d3a6;border-radius:999px;font-size:.42em;font-weight:700;letter-spacing:.045em;line-height:1.25;padding:.22em .65em;white-space:nowrap}
+.ck-leader-badge[hidden]{display:none!important}

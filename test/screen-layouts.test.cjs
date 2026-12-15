@@ -149,3 +149,19 @@ test('vote bar scaling supports leader and turnout comparisons, and validates th
   bars.scaleMode = 'unknown';
   assert.throws(() => Layouts.validateLayouts(library), /bar scaling/);
 });
+
+test('vote scale uses the global leader across pages, and handles ties and zero votes', () => {
+  assert.equal(Layouts.barScaleMaximum([80,40,10],120,'leader'),80);
+  assert.equal(Layouts.barScaleMaximum([80,80,10],120,'leader'),80);
+  assert.equal(Layouts.barScaleMaximum([80,40,10],120,'turnout'),120);
+  assert.equal(Layouts.barScaleMaximum([80,40],0,'turnout'),80);
+  assert.equal(Layouts.barScaleMaximum([0,0],120,'leader'),1);
+  const votes=Array.from({length:21},(_,i)=>i===20?150:i);
+  assert.equal(Layouts.barScaleMaximum(votes,180,'leader'),150);
+});
+test('Kumbh Sans is included locally with its separate font licence', () => {
+  const path=require('node:path');
+  assert.ok(fs.statSync(path.join(__dirname,'..','public/fonts/KumbhSans-variable.ttf')).size>40000);
+  assert.match(fs.readFileSync(path.join(__dirname,'..','public/fonts/OFL-KumbhSans.txt'),'utf8'),/SIL OPEN FONT LICENSE Version 1[.]1/);
+  assert.match(fs.readFileSync(path.join(__dirname,'..','public/screen-renderer.css'),'utf8'),/@font-face/);
+});
