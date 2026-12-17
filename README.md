@@ -1,16 +1,33 @@
 # ChurchKit for Windows
 
-**Version 0.6.0 · application update for existing installations · Windows 10/11, x64**
+**Version 0.6.10 · signed update for existing installations · Windows 10/11, x64**
 
-ChurchKit brings VerseCue, the AGM election controller and a YouTube media downloader into one Windows desktop workspace. The supplied VerseCue engine and English KJV are retained; other Bible translations are installed by the user. VoteCue now runs directly inside the shared interface, with a straightforward candidate form, automatic saving, a live-count switch and editable audience layouts.
+ChurchKit brings scripture, elections, media, local audio streaming and song submissions into one Windows desktop workspace. The English KJV is built in. You can install other Bible translations in VerseCue.
 
-## Install 0.6.0
+## Install 0.6.10
 
-This release updates an existing updater-enabled **ChurchKit 0.4.x or 0.5.0** installation. Open **Settings → Updates → Check for updates**, choose **Download update**, review **0.6.0**, then choose **Install and restart** when your current work has finished.
+Open **Settings → Updates → Check for updates** in a compatible ChurchKit installation. Choose **Download update**, review **0.6.10**, then choose **Install and restart** when your current work has finished.
 
-For an offline computer, download `ChurchKit-0.6.0.churchkit-update` from the release page on another computer, copy it across, then use **Settings → Updates → Choose update file**. The same signature and compatibility checks apply.
+For an offline computer, download `ChurchKit-0.6.10.churchkit-update` from the release page on another computer, copy it across, then use **Settings → Updates → Choose update file**. The same signature and compatibility checks apply.
 
 The update retains your installed Windows runtime, media tools, settings and saved data. The release contains the signed application update, its verification metadata and the exact application source. It does not include a fresh Windows application ZIP, a 0.3.0 bridge ZIP or media-tool executables. A new installation or a damaged runtime needs a separate full-installation route; this update cannot provide one.
+
+## SongCue
+
+1. Connect the ChurchKit PC to the church network. Open **SongCue**, choose the Wi-Fi or Ethernet adapter on the same subnet as the singers and select **Open submissions**.
+2. Click the QR code to enlarge it, use **Copy link** to share the address, or choose **Save slide** for a 1920 × 1080 PNG you can add to ProPresenter. Keep ChurchKit running. You can switch to other apps while the form is open.
+3. Singers join the church Wi-Fi, scan or open the link, enter their group and add a song title, a photo of the song, or both. They see a receipt after ChurchKit saves their entry. The form can send another song for the same group.
+4. A banner and pending count appear in the operator window. Choose **Review** to open the inbox. With ChurchKit in the background, a silent Windows notification and taskbar flash also alert the operator. Windows notification settings can suppress the notification. SongCue leaves the audience output unchanged.
+5. Use **View photo** to zoom in or save a copy. **Mark done** moves an entry to **Done**, where **Reopen** returns it to **Pending**. **Delete** removes the entry and its stored photo. Any copy you downloaded separately stays where you saved it.
+6. Choose **Close submissions** when finished. The link, QR code and saved slide expire. Reopening creates a new link. The inbox survives restarts and the form starts closed.
+
+### Network and storage
+
+The form uses local HTTP on TCP port 47823, separate from the operator and AudioCue. Use a trusted private network. Anyone on the same subnet with the current link can submit a song. The form has no inbox or audience controls. There is no cloud upload or internet access requirement.
+
+If a phone cannot connect, check that it is on Wi-Fi, that the PC uses the selected adapter, and that Windows allows ChurchKit on the private network. Guest Wi-Fi can block communication between devices. Keep port 47823 off the public internet.
+
+ChurchKit keeps up to 250 submissions, including completed ones, in the SongCue folder under the local data directory. Delete old entries when you no longer need them. The phone prepares a JPEG up to 2400 pixels on its longest side and 2 MiB in size. If the browser cannot read the image, try a screenshot or enter the title instead.
 
 ## What changed in 0.6.0
 

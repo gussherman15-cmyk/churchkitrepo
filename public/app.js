@@ -19,15 +19,16 @@ window.ChurchKitBridge={request,getSettings:async()=>settings,notify:toast,showS
  const popup=window.open('','_blank');if(!popup)throw new Error('Allow pop-ups to open the print preview in your browser.');popup.document.open();popup.document.write(html);popup.document.close();popup.focus();return true;
 }};
 function go(view,layoutMode){
- if(!['overview','scripture','election','media','audio','presenter','layouts','settings'].includes(view))return;
+ if(!['overview','scripture','election','media','audio','songs','presenter','layouts','settings'].includes(view))return;
  currentView=view;$$('.view').forEach(el=>el.classList.toggle('active',el.id==='view-'+view));$$('.nav-item[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===view));
- $('#view-name').textContent={overview:'Overview',scripture:'VerseCue',election:'VoteCue',media:'MediaCue',audio:'AudioCue',presenter:'PresenterLink',layouts:'Screen layouts',settings:'Settings & setup'}[view];
+ $('#view-name').textContent={overview:'Overview',scripture:'VerseCue',election:'VoteCue',media:'MediaCue',audio:'AudioCue',songs:'SongCue',presenter:'PresenterLink',layouts:'Screen layouts',settings:'Settings & setup'}[view];
  if(view==='scripture'&&!verseLoaded){verseLoaded=true;$('#verse-frame').src='/modules/versecue.html';}
  $('main').scrollTop=0;
  history.replaceState(null,'','#'+view);
  syncPreviews();
  if(view==='overview'||view==='election')requestAnimationFrame(scalePreviews);
  if(view==='media')checkTools().catch(()=>{});
+ if(view==='songs')window.ChurchKitSongs?.open();
  if(view==='settings')void window.ChurchKitUpdates?.open();
  if(view==='layouts')void openLayoutEditor(layoutMode).catch(error=>toast(error.message,true));
 }
@@ -228,6 +229,7 @@ async function init(){
  setInterval(()=>{if(ppHasBeenTested)checkPP().catch(()=>{});},15000);
  const events=new EventSource('/api/events');events.addEventListener('media',e=>{mediaJobs=JSON.parse(e.data);renderJobs();});events.addEventListener('output',e=>acceptOutput(JSON.parse(e.data)));events.addEventListener('counting',e=>acceptCounting(JSON.parse(e.data)));
  events.addEventListener('settings',e=>{settings=JSON.parse(e.data);notifyVerseSettings();});
+ events.addEventListener('songs',e=>window.ChurchKitSongs?.update(JSON.parse(e.data)));
  events.onerror=()=>{$('#status-election').textContent='Local connection interrupted — checking…';};events.onopen=()=>{$('#status-election').textContent=lastSaveError?'Election changes not saved':'Election auto-save ready';};
  performance.mark('churchkit:ready');
  if(sessionLoaded&&typeof window.churchkitDesktop?.reportReady==='function')Promise.resolve().then(()=>window.churchkitDesktop.reportReady()).catch(error=>toast('ChurchKit started, but update recovery could not be confirmed. '+error.message,true));

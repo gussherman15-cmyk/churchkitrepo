@@ -11,6 +11,7 @@ const {createProPresenterLink}=require('./propresenter.cjs');
 const {createMediaManager}=require('./media.cjs');
 const {createChromeSpeechBridge}=require('./chrome-speech.cjs');
 const {createAudioCue}=require('./audio-cue.cjs');
+const {createSongCue}=require('./song-cue.cjs');
 const APP_VERSION=require('../package.json').version;
 const DEFAULT_SETTINGS={churchName:'',propresenter:{host:'127.0.0.1',port:1025,scriptureMessageId:'',electionMessageId:'',referenceToken:'Reference',verseToken:'Verse',titleToken:'Title',resultsToken:'Results'}};
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.ttf':'font/ttf','.json':'application/json','.mp4':'video/mp4','.mp3':'audio/mpeg'};
@@ -78,6 +79,10 @@ function createChurchKitServer(options={}){
   res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store','Connection':'keep-alive','X-Accel-Buffering':'no'});
   res.write(': ChurchKit connected\n\n');clients.set(res,null);sendOutput(clients,res);
   if(!publicOnly)writeEvent(res,'counting',counting);
+  if(!publicOnly){
+   try{writeEvent(res,'songs',songs.summary());}
+   catch{writeEvent(res,'songs',{error:'SongCue could not load the inbox. Open SongCue for details.'});}
+  }
   const timer=setInterval(()=>{if(!res.destroyed)res.write(': ping\n\n');},20000);
   const cleanup=()=>{clients.delete(res);clearInterval(timer);};req.on('close',cleanup);res.on('close',cleanup);
  }
@@ -103,6 +108,10 @@ function createChurchKitServer(options={}){
  }
  const media=options.media||createMediaManager({dataDir,mediaDir,toolsDir,onChange:jobs=>emit('media',jobs)});
  const audio=createAudioCue();
+ const songs=createSongCue({dataDir,port:options.songPort,onChange:state=>{
+  emit('songs',state);
+  if(state.received)options.onSongSubmitted?.(state.pending);
+ }});
  const speech=createChromeSpeechBridge({launcher:options.chromeSpeechLauncher,...options.chromeSpeechOptions});
  function json(res,value,status=200){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value));}
  async function body(req,limit=16*1024*1024){
@@ -150,6 +159,25 @@ function createChurchKitServer(options={}){
     if(!['GET','HEAD'].includes(req.method)){
      if(updateFrozen)return json(res,{error:'ChurchKit is saving and restarting for an update. Try again after it opens.'},503);
      activeWrites++;countedWrite=true;
+    }
+    if(p==='/api/songs'&&req.method==='GET')return json(res,songs.status());
+    if(p==='/api/songs/qr.svg'&&req.method==='GET'){
+     const image=songs.qr();
+     if(!image)return json(res,{error:'Open the song form first.'},404);
+     res.writeHead(200,{'Content-Type':'image/svg+xml','Cache-Control':'no-store'});return res.end(image);
+    }
+    const songPhoto=p.match(/^\/api\/songs\/([a-f0-9-]{36})\/photo$/);
+    if(songPhoto&&req.method==='GET'){
+     const image=songs.photo(songPhoto[1]);
+     res.writeHead(200,{'Content-Type':'image/jpeg','Cache-Control':'no-store','Content-Disposition':'inline; filename="song.jpg"'});return res.end(image);
+    }
+    if(req.method==='POST'&&['/api/songs/start','/api/songs/stop','/api/songs/mark','/api/songs/delete'].includes(p)){
+     const action=await body(req,4096);
+     if(p==='/api/songs/start')await songs.start(action.address);
+     if(p==='/api/songs/stop')await songs.stop();
+     if(p==='/api/songs/mark')songs.mark(action);
+     if(p==='/api/songs/delete')songs.remove(action);
+     return json(res,songs.status());
     }
     if(p==='/api/audio/status'&&req.method==='GET')return json(res,audio.status());
     if(p==='/api/audio/start'&&req.method==='POST')return json(res,await audio.start((await body(req,4096)).address));
@@ -285,6 +313,7 @@ function createChurchKitServer(options={}){
  }
  const server=http.createServer(handler);server.requestTimeout=45000;server.headersTimeout=15000;
  function assertCanUpdate(){
+  if(songs.running)throw new Error('Close the SongCue form before updating.');
   if(audio.status().active)throw new Error('Stop AudioCue broadcasting before updating.');
   if(speech.recording)throw new Error('Stop Chrome speech recording and let the last phrase save before updating.');
   if(publishing||activeWrites)throw new Error('Wait for the current save, media check or ProPresenter operation to finish before updating.');
@@ -295,7 +324,7 @@ function createChurchKitServer(options={}){
   freezeForUpdate(){assertCanUpdate();updateFrozen=true;},
   cancelUpdate(){updateFrozen=false;},
   async listen(port=47821){await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',()=>{server.removeListener('error',reject);resolve();});});serverPort=server.address().port;origin='http://127.0.0.1:'+serverPort;speech.setOrigin(origin);return origin;},
-  async close(){await audio.stop();await speech.close();for(const res of [...eventClients.keys(),...outputClients.keys()])res.end();await media.shutdown();await new Promise(resolve=>server.close(resolve));}
+  async close(){await songs.stop();await audio.stop();await speech.close();for(const res of [...eventClients.keys(),...outputClients.keys()])res.end();await media.shutdown();await new Promise(resolve=>server.close(resolve));}
  };
 }
 if(require.main===module){

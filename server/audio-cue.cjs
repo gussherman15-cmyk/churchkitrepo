@@ -1,14 +1,12 @@
 'use strict';
-const http=require('node:http'),os=require('node:os'),{randomBytes}=require('node:crypto');
+const http=require('node:http'),{randomBytes}=require('node:crypto');
+const {privateIP,privateNetworks}=require('./private-network.cjs');
 const PORT=47822;
-const privateIP=ip=>/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
 function createAudioCue({port=PORT}={}){
  let server=null,token='',address='',last=0,timer=null,clients=new Set(),frames=0,peak=0,error='';
  function networks(){
-  return Object.entries(os.networkInterfaces()).flatMap(([name,entries])=>(entries||[]).filter(x=>!x.internal&&(x.family==='IPv4'||x.family===4)&&privateIP(x.address)).map(x=>({name,address:x.address})))
-   .sort((a,b)=>rank(a.name)-rank(b.name));
+  return privateNetworks().map(({name,address})=>({name,address}));
  }
- function rank(name){return /virtual|vethernet|hyper-v|vmware|vbox|docker|wsl|vpn|tap|tunnel|tailscale|zerotier|loopback/i.test(name)?2:/wi.fi|wireless|ethernet|wlan/i.test(name)?0:1;}
  function status(){const n=networks();return {active:!!server?.listening,url:server?.listening?'http://'+address+':'+server.address().port+'/'+token:'',listeners:clients.size,addresses:n.map(x=>x.address),networks:n,port:server?.listening?server.address().port:port,frames,peak,error};}
  async function stop(reason=''){
   clearInterval(timer);timer=null;const old=server;server=null;token='';error=reason;frames=0;peak=0;
