@@ -16,6 +16,7 @@ const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'interrupted']);
 const BASE_ARGS = ['--ignore-config', '--no-plugin-dirs', '--no-remote-components', '--no-playlist', '--no-cache-dir', '--no-color', '--socket-timeout', '30', '--retries', '3', '--fragment-retries', '3'];
 const STATUS_CACHE_MS = 5 * 60 * 1000;
 const STATUS_FAILURE_CACHE_MS = 5000;
+const MAX_ACTIVE = 20;
 
 function mediaError(message, code = 'MEDIA_ERROR', httpStatus = 400) {
   const error = new Error(message);
@@ -78,6 +79,7 @@ function createMediaManager({ dataDir, mediaDir, toolsDir, onChange = () => {}, 
   function publicJob(job) {
     return {
       id: job.id, url: job.url, title: job.title, format: job.format, quality: job.quality,
+      ...(job.batchId ? {batchId: job.batchId, batchIndex: job.batchIndex, batchSize: job.batchSize} : {}),
       status: job.status, progress: job.progress || 0, speed: job.speed || null, eta: job.eta ?? null,
       createdAt: job.createdAt, updatedAt: job.updatedAt, completedAt: job.completedAt || null,
       fileName: job.fileName || null, size: job.size || null, error: job.error || null,
@@ -85,7 +87,15 @@ function createMediaManager({ dataDir, mediaDir, toolsDir, onChange = () => {}, 
       log: Array.isArray(job.log) ? job.log.slice(-8) : []
     };
   }
-  function list() { return jobs.slice().reverse().map(publicJob); }
+  function list() {
+    // Newest submissions first, preserving the pasted order inside each batch.
+    const groups = [];
+    for (const job of jobs) {
+      if (!job.batchId || groups.at(-1)?.[0].batchId !== job.batchId) groups.push([]);
+      groups.at(-1).push(publicJob(job));
+    }
+    return groups.reverse().flat();
+  }
   function persist() {
     if (persistTimer) clearTimeout(persistTimer);
     persistTimer = null;
@@ -446,27 +456,60 @@ function createMediaManager({ dataDir, mediaDir, toolsDir, onChange = () => {}, 
     } finally { pumping = false; }
   }
 
-  async function enqueue({ url, format = 'mp4', quality = '1080', title } = {}) {
+  async function appendQueue(items, {format = 'mp4', quality = '1080'}) {
     if (shuttingDown) throw mediaError('MediaCue is shutting down.', 'MEDIA_CLOSED', 503);
-    const canonical = validateVideoURL(url);
     if (!FORMATS.has(format)) throw mediaError('Choose MP4 video or MP3 audio.', 'MEDIA_FORMAT');
     if (!QUALITIES.has(String(quality))) throw mediaError('Choose 720p, 1080p or 2160p.', 'MEDIA_QUALITY');
     const result = await status();
     needDependencies(result);
     if (shuttingDown) throw mediaError('MediaCue is shutting down.', 'MEDIA_CLOSED', 503);
-    if (jobs.filter(job => !TERMINAL.has(job.status)).length >= 20) throw mediaError('The queue is full. Finish or cancel a download first.', 'MEDIA_QUEUE', 409);
-    const now = new Date().toISOString();
-    const job = { id: crypto.randomUUID(), url: canonical, title: cleanText(title || 'YouTube media'), format, quality: String(quality),
-      status: 'queued', progress: 0, createdAt: now, updatedAt: now, error: null, log: [] };
-    jobs.push(job);
-    if (jobs.length > 500) {
-      const prune = jobs.findIndex(value => TERMINAL.has(value.status));
-      if (prune !== -1) jobs.splice(prune, 1);
+
+    // Check capacity after the last await and persist the entire batch once.
+    // A concurrent request or failed disk write cannot leave a partial batch.
+    const free = MAX_ACTIVE - jobs.filter(job => !TERMINAL.has(job.status)).length;
+    if (items.length > free) {
+      throw mediaError('The queue has room for ' + Math.max(0, free) + ' more. Finish or cancel downloads before adding ' + items.length + '.', 'MEDIA_QUEUE', 409);
     }
-    try { changed(); } catch (error) { jobs = jobs.filter(value => value !== job); throw error; }
-    // Enter the pump after returning an observable queued record to callers.
+    const now = new Date().toISOString();
+    const additions = items.map(item => ({
+      ...item, id: crypto.randomUUID(), format, quality: String(quality),
+      status: 'queued', progress: 0, createdAt: now, updatedAt: now, error: null, log: []
+    }));
+    const previous = jobs;
+    let prune = previous.length + additions.length - 500;
+    jobs = previous.filter(job => {
+      if (prune > 0 && TERMINAL.has(job.status)) { prune--; return false; }
+      return true;
+    }).concat(additions);
+    try { changed(); } catch (error) { jobs = previous; throw error; }
     setImmediate(() => { pump().catch(() => {}); });
-    return publicJob(job);
+    return additions.map(publicJob);
+  }
+
+  async function enqueue({url, title, ...options} = {}) {
+    const item = {url: validateVideoURL(url), title: cleanText(title || 'YouTube media')};
+    return (await appendQueue([item], options))[0];
+  }
+
+  async function enqueueBatch({urls, ...options} = {}) {
+    if (!Array.isArray(urls)) throw mediaError('Enter one YouTube video link per line.', 'MEDIA_URL');
+    const unique = new Set(), invalid = [];
+    let count = 0;
+    for (const [index, raw] of urls.entries()) {
+      if (typeof raw === 'string' && !raw.trim()) continue;
+      if (++count > MAX_ACTIVE) throw mediaError('Add up to 20 links per batch.', 'MEDIA_QUEUE');
+      if (typeof raw !== 'string' || /\s/.test(raw.trim())) { invalid.push(index + 1); continue; }
+      try { unique.add(validateVideoURL(raw)); }
+      catch { invalid.push(index + 1); }
+    }
+    if (!count) throw mediaError('Paste at least one YouTube video link.', 'MEDIA_URL');
+    if (invalid.length) throw mediaError('Check ' + (invalid.length === 1 ? 'line ' : 'lines ') + invalid.join(', ') +
+      '. Use one individual HTTPS YouTube video link per line. Nothing was queued.', 'MEDIA_URL');
+    const batchId = crypto.randomUUID();
+    const items = Array.from(unique, (url, index) => ({
+      url, title: 'YouTube video ' + url.slice(-11), batchId, batchIndex: index + 1, batchSize: unique.size
+    }));
+    return {jobs: await appendQueue(items, options), duplicates: count - unique.size};
   }
 
   async function cancel(id) {
@@ -496,7 +539,7 @@ function createMediaManager({ dataDir, mediaDir, toolsDir, onChange = () => {}, 
     await Promise.all([current?.child, ...inspections, ...dependencyChecks].filter(Boolean).map(stopChild));
   }
 
-  return { status, inspect, enqueue, list, cancel, resolveFile, shutdown };
+  return { status, inspect, enqueue, enqueueBatch, list, cancel, resolveFile, shutdown };
 }
 
 module.exports = { createMediaManager, validateVideoURL };

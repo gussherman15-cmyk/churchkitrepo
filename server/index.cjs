@@ -171,10 +171,11 @@ function createChurchKitServer(options={}){
      const image=songs.photo(songPhoto[1]);
      res.writeHead(200,{'Content-Type':'image/jpeg','Cache-Control':'no-store','Content-Disposition':'inline; filename="song.jpg"'});return res.end(image);
     }
-    if(req.method==='POST'&&['/api/songs/start','/api/songs/stop','/api/songs/mark','/api/songs/delete'].includes(p)){
+    if(req.method==='POST'&&['/api/songs/start','/api/songs/stop','/api/songs/regenerate','/api/songs/mark','/api/songs/delete'].includes(p)){
      const action=await body(req,4096);
-     if(p==='/api/songs/start')await songs.start(action.address);
+     if(p==='/api/songs/start')await songs.start(action.address,action.previousLink);
      if(p==='/api/songs/stop')await songs.stop();
+     if(p==='/api/songs/regenerate')await songs.regenerate(action);
      if(p==='/api/songs/mark')songs.mark(action);
      if(p==='/api/songs/delete')songs.remove(action);
      return json(res,songs.status());
@@ -282,11 +283,12 @@ function createChurchKitServer(options={}){
     }
     if(p==='/api/media/status'&&req.method==='GET')return json(res,await media.status({refresh:url.searchParams.get('refresh')==='1'}));
     if(p==='/api/media/jobs'&&req.method==='GET')return json(res,media.list());
-    if(p==='/api/media/inspect'&&req.method==='POST'){
-     const b=await body(req);if(b.authorized!==true||b.authorization!=='youtube-permission-v1')throw new Error('Confirm YouTube authorisation and any required rights-holder permission before checking or downloading this video.');return json(res,await media.inspect(b));
-    }
-    if(p==='/api/media/jobs'&&req.method==='POST'){
-     const b=await body(req);if(b.authorized!==true||b.authorization!=='youtube-permission-v1')throw new Error('Confirm YouTube authorisation and any required rights-holder permission before checking or downloading this video.');return json(res,await media.enqueue(b),201);
+    if(req.method==='POST'&&['/api/media/inspect','/api/media/jobs','/api/media/batch'].includes(p)){
+     const b=await body(req,64*1024);
+     if(b?.authorized!==true||b.authorization!=='youtube-permission-v1')throw new Error('Confirm YouTube authorisation and any required rights-holder permission for every video first.');
+     if(p==='/api/media/inspect')return json(res,await media.inspect(b));
+     if(p==='/api/media/batch')return json(res,await media.enqueueBatch(b),201);
+     return json(res,await media.enqueue(b),201);
     }
     const cancel=p.match(/^\/api\/media\/jobs\/([a-zA-Z0-9-]+)\/cancel$/);
     if(cancel&&req.method==='POST'){await body(req);return json(res,await media.cancel(cancel[1]));}
@@ -323,8 +325,8 @@ function createChurchKitServer(options={}){
   assertCanUpdate,
   freezeForUpdate(){assertCanUpdate();updateFrozen=true;},
   cancelUpdate(){updateFrozen=false;},
-  async listen(port=47821){await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',()=>{server.removeListener('error',reject);resolve();});});serverPort=server.address().port;origin='http://127.0.0.1:'+serverPort;speech.setOrigin(origin);return origin;},
-  async close(){await songs.stop();await audio.stop();await speech.close();for(const res of [...eventClients.keys(),...outputClients.keys()])res.end();await media.shutdown();await new Promise(resolve=>server.close(resolve));}
+  async listen(port=47821){await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',()=>{server.removeListener('error',reject);resolve();});});serverPort=server.address().port;origin='http://127.0.0.1:'+serverPort;speech.setOrigin(origin);await songs.restore();return origin;},
+  async close(){await songs.shutdown();await audio.stop();await speech.close();for(const res of [...eventClients.keys(),...outputClients.keys()])res.end();await media.shutdown();await new Promise(resolve=>server.close(resolve));}
  };
 }
 if(require.main===module){

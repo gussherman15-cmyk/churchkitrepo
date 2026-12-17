@@ -1,25 +1,27 @@
 # ChurchKit for Windows
 
-**Version 0.6.10 · signed update for existing installations · Windows 10/11, x64**
+**Version 0.6.11 · signed update for existing installations · Windows 10/11, x64**
 
 ChurchKit brings scripture, elections, media, local audio streaming and song submissions into one Windows desktop workspace. The English KJV is built in. You can install other Bible translations in VerseCue.
 
-## Install 0.6.10
+## Install 0.6.11
 
-Open **Settings → Updates → Check for updates** in a compatible ChurchKit installation. Choose **Download update**, review **0.6.10**, then choose **Install and restart** when your current work has finished.
+Open **Settings → Updates → Check for updates** in a compatible ChurchKit installation. Choose **Download update**, review **0.6.11**, then choose **Install and restart** when your current work has finished.
 
-For an offline computer, download `ChurchKit-0.6.10.churchkit-update` from the release page on another computer, copy it across, then use **Settings → Updates → Choose update file**. The same signature and compatibility checks apply.
+For an offline computer, download `ChurchKit-0.6.11.churchkit-update` from the release page on another computer, copy it across, then use **Settings → Updates → Choose update file**. The same signature and compatibility checks apply.
 
 The update retains your installed Windows runtime, media tools, settings and saved data. The release contains the signed application update, its verification metadata and the exact application source. It does not include a fresh Windows application ZIP, a 0.3.0 bridge ZIP or media-tool executables. A new installation or a damaged runtime needs a separate full-installation route; this update cannot provide one.
 
 ## SongCue
 
-1. Connect the ChurchKit PC to the church network. Open **SongCue**, choose the Wi-Fi or Ethernet adapter on the same subnet as the singers and select **Open submissions**.
-2. Click the QR code to enlarge it, use **Copy link** to share the address, or choose **Save slide** for a 1920 × 1080 PNG you can add to ProPresenter. Keep ChurchKit running. You can switch to other apps while the form is open.
+1. Connect the ChurchKit PC to the church network. In **SongCue**, choose the Wi-Fi or Ethernet adapter on the same subnet as the singers. If you already printed a 0.6.10 QR code, expand **Keep a QR code from 0.6.10** and paste its full link before opening submissions for the first time. The address must match the selected adapter. Select **Open submissions** to save the permanent link.
+2. Reserve that IP address for the ChurchKit PC in your router's DHCP settings before printing. Click the QR code to enlarge it, choose **Save QR image** to print it, **Copy link** to share it or **Save slide** for a 1920 × 1080 PNG for ProPresenter. Keep ChurchKit running. You can switch to other apps while the form is open.
 3. Singers join the church Wi-Fi, scan or open the link, enter their group and add a song title, a photo of the song, or both. They see a receipt after ChurchKit saves their entry. The form can send another song for the same group.
 4. A banner and pending count appear in the operator window. Choose **Review** to open the inbox. With ChurchKit in the background, a silent Windows notification and taskbar flash also alert the operator. Windows notification settings can suppress the notification. SongCue leaves the audience output unchanged.
 5. Use **View photo** to zoom in or save a copy. **Mark done** moves an entry to **Done**, where **Reopen** returns it to **Pending**. **Delete** removes the entry and its stored photo. Any copy you downloaded separately stays where you saved it.
-6. Choose **Close submissions** when finished. The link, QR code and saved slide expire. Reopening creates a new link. The inbox survives restarts and the form starts closed.
+6. Choose **Close submissions** when finished. Scanning the same QR code now shows a closed message. Select **Open submissions** at the next service. The link and inbox survive restarts and updates. ChurchKit starts with submissions closed and must be running for the phone page to load.
+
+If the PC's address changes, SongCue keeps the original link and warns you. Restore the reserved address to keep using printed copies. Use **Regenerate QR** only to replace the link deliberately. Confirming the change invalidates the previous code and slide, so share new copies. Your inbox stays intact.
 
 ### Network and storage
 
@@ -183,10 +185,10 @@ Rehearse this in your installed ProPresenter version: embedded web rendering and
 
 ## MediaCue
 
-1. Paste a single YouTube video URL.
-2. Confirm the download is authorised by YouTube or that you have its prior written permission, and that you have any required rights-holder permission to download and use the content.
-3. Use **Check link** to load the title, channel and duration, then choose **MP4 video** and a resolution cap (720p, 1080p or 2160p), or **MP3 audio**.
-4. Click **Download**. Editing the link clears the confirmation; **Retry** returns the job to the form for a fresh confirmation.
+1. Paste a single YouTube video URL or select **Batch download** and paste up to 20 video links, one per line.
+2. Confirm that YouTube authorises the download or that you have its prior written permission, and that you have any required rights-holder permission to download and use every item. Editing the links or switching modes clears the confirmation.
+3. For a single video, **Check link** previews the title, channel and duration. Choose **MP4 video** and a resolution cap (720p, 1080p or 2160p), or **MP3 audio**. The same settings apply to the whole batch.
+4. Select **Download** or **Download batch**. MediaCue checks the list before queuing anything and skips repeated videos within the batch. Correct any flagged lines and submit again. The queue accepts up to 20 active jobs in total. A failed or cancelled item does not stop the others. **Retry** returns that item to the form for a fresh confirmation.
 5. **Show file** reveals a completed download. Drag it from Windows Explorer into the ProPresenter media bin or playlist.
 
 Downloads run one at a time with a queue, progress, cancellation and recovery of interrupted jobs. The MP4 route prefers H.264/AAC when available and uses FFmpeg for merging/conversion; the source determines available quality. MP3 extraction uses 192 kbps. No trimming or normalization editor is included yet.

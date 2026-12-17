@@ -69,8 +69,9 @@ async function fixture(t, overrides = {}) {
 
 test('YouTube inspection and downloads require the current explicit authorisation before tools run', async t => {
   const calls=[];
-  const f=await fixture(t,{media:{inspect:async body=>{calls.push(['inspect',body]);return {title:'Authorised clip'};},enqueue:async body=>{calls.push(['enqueue',body]);return {id:'authorised-job'};}}});
-  for(const route of ['/api/media/inspect','/api/media/jobs']){
+  const f=await fixture(t,{media:{inspect:async body=>{calls.push(['inspect',body]);return {title:'Authorised clip'};},enqueue:async body=>{calls.push(['enqueue',body]);return {id:'authorised-job'};},
+    enqueueBatch:async body=>{calls.push(['batch',body]);return {jobs:[{id:'authorised-job'}],duplicates:0};}}});
+  for(const route of ['/api/media/inspect','/api/media/jobs','/api/media/batch']){
     for(const permission of [{},{authorized:true},{authorized:false,authorization:'youtube-permission-v1'},{authorized:true,authorization:'old-confirmation'}]){
       const response=await f.request(route,{method:'POST',authorized:true,data:{url:'https://www.youtube.com/watch?v=YE7VzlLtp-4',...permission}});
       assert.equal(response.status,400);
@@ -82,7 +83,11 @@ test('YouTube inspection and downloads require the current explicit authorisatio
     const response=await f.request(route,{method:'POST',authorized:true,data:{url:'https://www.youtube.com/watch?v=YE7VzlLtp-4',authorized:true,authorization:'youtube-permission-v1'}});
     assert.equal(response.status,status);
   }
-  assert.deepEqual(calls.map(call=>call[0]),['inspect','enqueue']);
+  const batch={urls:['https://youtu.be/YE7VzlLtp-4'],authorized:true,authorization:'youtube-permission-v1',format:'mp3'};
+  assert.equal((await f.request('/api/media/batch',{method:'POST',data:batch})).status,401);
+  assert.equal((await f.request('/api/media/batch',{method:'POST',authorized:true,data:batch})).status,201);
+  assert.deepEqual(calls.map(call=>call[0]),['inspect','enqueue','batch']);
+  assert.deepEqual(calls.at(-1)[1],batch);
 });
 
 test('loopback Host and cookie/origin/client-header guards protect private state and writes', async t => {

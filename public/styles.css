@@ -5,6 +5,17 @@
 @media(max-width:800px){.publish-panel>.counting-toggle{margin-top:16px}.screen-edit-actions{padding-top:14px}}
 
 /* Cross-screen hierarchy, keyboard visibility and predictable control sizing. */
+#media-fields{border:0;min-inline-size:0;margin:0;padding:0}
+.media-modes{display:inline-flex;gap:3px;padding:4px;background:var(--bg);border:1px solid var(--line);border-radius:10px;margin-bottom:20px}
+.media-modes button{background:transparent;color:var(--muted);padding:7px 14px;font-size:14px;font-weight:550;min-height:36px;border:0;border-radius:6px}
+.media-modes button[aria-pressed=true]{background:#303831;color:#dcf0d3}
+.media-modes button:hover{color:white}
+#media-single-fields label,.media-batch-heading label{margin:0}
+.media-batch-heading{display:flex;gap:10px;justify-content:space-between;align-items:baseline;flex-wrap:wrap}
+#media-batch-count.error{color:var(--red)}
+#media-urls{resize:vertical;min-height:115px;line-height:1.65}
+#media-metadata{margin:10px 0 19px}
+#media-fields .form-grid label{margin-bottom:0}
 :root{--ck-control-radius:8px;--ck-panel-radius:12px;--ck-focus:#d6f0be;--ck-focus-shadow:#111a0d}
 .button,.app-card,.panel,.nav-item,.text-button{transition:background-color 140ms ease,border-color 140ms ease,color 140ms ease}
 .button{border-radius:var(--ck-control-radius)}
