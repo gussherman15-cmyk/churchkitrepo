@@ -18,6 +18,12 @@ contextBridge.exposeInMainWorld('churchkitDesktop',Object.freeze({
  checkForUpdates:()=>ipcRenderer.invoke('churchkit:update-check'),
  downloadUpdate:()=>ipcRenderer.invoke('churchkit:update-download'),
  reportReady:()=>ipcRenderer.invoke('churchkit:update-ready'),
+ onOpenSongs:callback=>{
+  if(typeof callback!=='function')throw new TypeError('An inbox callback is required.');
+  const listener=()=>callback();
+  ipcRenderer.on('churchkit:open-songs',listener);
+  return ()=>ipcRenderer.removeListener('churchkit:open-songs',listener);
+ },
  onUpdateStatus:callback=>{
   if(typeof callback!=='function')throw new TypeError('An update status callback is required.');
   const listener=(_event,value)=>callback(value);ipcRenderer.on('churchkit:update-status',listener);

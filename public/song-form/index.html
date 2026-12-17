@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f4f5ef">
+  <title>Submit a song · ChurchKit</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="form.css">
+  <script src="form.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="brand"><img src="mark.svg" width="32" height="32" alt="">ChurchKit</div>
+      <svg class="score" viewBox="0 0 195 78" aria-hidden="true">
+        <g fill="none" stroke="currentColor" opacity=".28">
+          <path id="staff" d="M1 53C69 5 118 70 193 12"/>
+          <use href="#staff" y="6"/><use href="#staff" y="12"/><use href="#staff" y="18"/><use href="#staff" y="24"/>
+        </g>
+        <g fill="currentColor" transform="rotate(-7 80 40)">
+          <ellipse cx="65" cy="49" rx="8" ry="5.4" transform="rotate(-18 65 49)"/>
+          <ellipse cx="96" cy="54" rx="8" ry="5.4" transform="rotate(-18 96 54)"/>
+          <path d="M70 49V14l34 6v34h-3V28l-28-5v26z"/>
+        </g>
+        <g fill="#7a9851"><ellipse cx="145" cy="39" rx="8" ry="5" transform="rotate(-25 145 39)"/><path d="M151 39l-4-34 3-.4c2 8 17 8 13 24-1-8-7-10-12-11l3 20z"/></g>
+      </svg>
+    </header>
+    <form id="song">
+      <h1>What are you singing?</h1>
+      <p>Tell the team your group name and add a song title, a photo of the song, or both.</p>
+      <fieldset id="fields">
+        <label for="group">Group name <span>Required</span></label>
+        <input id="group" type="text" maxlength="100" autocomplete="organization" placeholder="e.g. Youth Choir" required>
+        <label for="title">Song title</label>
+        <input id="title" type="text" maxlength="180" placeholder="e.g. Amazing Grace" autocapitalize="words">
+        <div class="divider">or</div>
+        <label class="upload" id="upload">
+          <input id="file" type="file" accept="image/*" aria-label="Take or choose a photo">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h2l2-3h6l2 3h3a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/><circle cx="12" cy="13" r="4"/></svg>
+          <span id="picker">Take or choose a photo</span>
+        </label>
+        <div id="attachment" hidden>
+          <img id="preview" alt="Selected song photo">
+          <strong>Photo attached</strong>
+          <button type="button" id="remove">Remove</button>
+        </div>
+        <p id="error" role="alert" hidden></p>
+        <button type="submit" id="submit" class="primary">Send song <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+      </fieldset>
+      <noscript>Enable JavaScript to submit your song.</noscript>
+    </form>
+    <section id="sent" hidden>
+      <svg class="success" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
+      <h1 tabindex="-1">Song received</h1>
+      <p id="receipt"></p>
+      <button class="primary" id="another">Send another song</button>
+    </section>
+    <footer><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8a16 16 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 20h.01"/></svg>Church Wi-Fi only</footer>
+  </main>
+</body>
+</html>

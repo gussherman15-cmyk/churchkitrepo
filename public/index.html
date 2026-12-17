@@ -1,7 +1,10 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ChurchKit</title><link rel="icon" href="/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/votecue.css"><link rel="stylesheet" href="/updates.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ChurchKit</title><link rel="icon" href="/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/votecue.css"><link rel="stylesheet" href="/updates.css"><link rel="stylesheet" href="/song-cue.css"></head>
 <body>
 <svg class="icon-defs" aria-hidden="true"><defs>
+<symbol id="i-song" viewBox="0 0 24 24"><path d="M9 17V5l12-2v12M9 9l12-2"/><ellipse cx="6" cy="17.5" rx="3" ry="2.5"/><ellipse cx="18" cy="15.5" rx="3" ry="2.5"/></symbol>
+<symbol id="i-photo" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.5"/><path d="m4 19 5-5 3 3 5-6 4 4"/></symbol>
+<symbol id="i-qr" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4M14 21v-1m7 1h-1m1-7v-.1"/></symbol>
 <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
 <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1v15"/></symbol>
 <symbol id="i-vote" viewBox="0 0 24 24"><path d="m8 10-3 4H3v7h18v-7h-2l-3-4M3 14h18M8 7l4-4 6 6-4 4z"/></symbol>
@@ -22,6 +25,7 @@
  <button class="nav-item" data-view="election"><svg><use href="#i-vote"/></svg>VoteCue</button>
  <button class="nav-item" data-view="media"><svg><use href="#i-download"/></svg>MediaCue<span class="nav-count" id="queue-count" hidden>0</span></button>
  <button class="nav-item" data-view="audio"><svg><use href="#i-link"/></svg>AudioCue</button>
+ <button class="nav-item" data-view="songs"><svg><use href="#i-song"/></svg>SongCue<span class="nav-count" id="song-count" hidden>0</span></button>
  <div class="nav-label">Output</div>
  <button class="nav-item" data-view="layouts"><svg><use href="#i-grid"/></svg>Layouts</button>
  <button class="nav-item" data-view="presenter"><svg><use href="#i-link"/></svg>PresenterLink</button>
@@ -39,6 +43,7 @@
   <button class="app-card scripture" data-view="scripture"><span class="app-icon"><svg><use href="#i-book"/></svg></span><strong>VerseCue</strong><p>Find scripture and transcribe a message.</p><span class="app-bottom"><span id="verse-card-state">Open Bible search</span><svg><use href="#i-arrow"/></svg></span></button>
   <button class="app-card election" data-view="election"><span class="app-icon"><svg><use href="#i-vote"/></svg></span><strong>VoteCue</strong><p>Add candidates, count votes and show results.</p><span class="app-bottom"><span id="election-card-state">Open elections</span><svg><use href="#i-arrow"/></svg></span></button>
   <button class="app-card media" data-view="media"><span class="app-icon"><svg><use href="#i-download"/></svg></span><strong>MediaCue</strong><p>Download video or audio for your service.</p><span class="app-bottom"><span id="media-card-state">Tools not checked</span><svg><use href="#i-arrow"/></svg></span></button>
+  <button class="app-card songs" data-view="songs"><span class="app-icon"><svg><use href="#i-song"/></svg></span><strong>SongCue</strong><p>Collect songs and photos from groups on Wi-Fi.</p><span class="app-bottom"><span id="song-card-state">Open song inbox</span><svg><use href="#i-arrow"/></svg></span></button>
  </div>
  <div class="overview-bottom">
   <section class="panel"><div class="panel-heading"><h2>Audience screen</h2><span class="badge" id="overview-output-state"><i></i>Blank</span></div><div class="output-preview"><iframe title="Current audience output" data-preview-src="/output?preview=1" tabindex="-1" hidden></iframe></div><div class="panel-footer"><span>Your live counts, waiting screen or scripture.</span><button class="text-button" data-view="layouts">Edit screen →</button></div></section>
@@ -56,6 +61,64 @@
  <div class="election-layout"><div id="vote-workspace" aria-busy="true"><div class="empty-state">Loading your election…</div></div><aside class="election-rail">
  <section class="panel publish-panel"><div class="panel-heading"><h2>Audience screen</h2><span class="badge" id="election-output-state"><i></i>Blank</span></div><div class="output-preview"><iframe title="Current audience screen" data-preview-src="/output?preview=1" tabindex="-1" hidden></iframe></div><button class="counting-toggle" type="button" id="toggle-counting" role="switch" aria-checked="false" aria-label="Show live counting" aria-describedby="counting-help counting-status" disabled><span class="counting-toggle-track" aria-hidden="true"><span></span></span><span id="counting-toggle-label">Show counting</span><span id="counting-toggle-state" aria-hidden="true">Off</span></button><p class="inset-help" id="counting-help">Counts are private while counting is off. Turning on live counting displays saved vote totals to the audience.</p><p id="counting-status" class="status-text" role="status" aria-live="polite">Audience screen is blank. Vote totals are private.</p><div class="screen-edit-actions"><button class="button full" data-edit-layout="results">Edit results layout</button><button class="text-button" data-edit-layout="counting">Edit waiting layout</button></div><details class="disclosure"><summary>More output options</summary><button class="button full" id="export-slide">Export PNG slides</button><p class="inset-help">For ProPresenter, add this address as a <strong>Web page fill</strong>. Low-power rendering is on by default: vote updates stay live without continuous animations. To restore animations, append <code>?animate=1</code>. Keep both apps open.</p><code id="output-address">http://127.0.0.1:47821/output</code><button class="text-button" id="copy-output">Copy address</button><div class="output-page-links"><p class="inset-help">Using two ProPresenter web pages? Pin each display to a different results page. Both update live without auto-rotating.</p><label for="output-page-number">Results page <input id="output-page-number" type="number" min="1" max="99999" value="1" step="1" inputmode="numeric"></label><code id="output-page-address">http://127.0.0.1:47821/output?page=1</code><button class="text-button" id="copy-output-page">Copy fixed-page address</button></div></details></section>
  </aside></div></section>
+ <section class="view" id="view-songs">
+  <div class="compact-heading">
+   <div><h1>SongCue</h1><p>Collect song titles and photos from groups on the church Wi-Fi.</p></div>
+   <span class="badge" id="song-status"><i></i><span>Form closed</span></span>
+  </div>
+  <p role="alert" id="song-error" hidden></p>
+  <div class="song-layout">
+   <aside class="panel song-share">
+    <div class="panel-heading"><h2>Submission form</h2><svg aria-hidden="true"><use href="#i-qr"/></svg></div>
+    <div id="song-setup">
+     <label for="song-network">Church network</label>
+     <select id="song-network"></select>
+     <button class="button primary full" id="song-start" disabled>Open submissions</button>
+     <button class="text-button" id="song-refresh">Refresh networks</button>
+     <p id="song-tip">Open the form to get a QR code and a link to share with singers.</p>
+    </div>
+    <div id="song-live" hidden>
+     <button id="song-enlarge" title="Enlarge QR code" aria-label="Enlarge QR code"><img id="song-qr" alt="Scan to submit a song"></button>
+     <label for="song-link">Link for singers</label>
+     <input id="song-link" readonly>
+     <div class="button-pair">
+      <button class="button small" id="song-copy">Copy link</button>
+      <button class="button small" id="song-export"><svg><use href="#i-download"/></svg>Save slide</button>
+     </div>
+     <button class="button full" id="song-stop">Close submissions</button>
+     <p>Closing the form expires this code and link. Your inbox stays on this computer.</p>
+    </div>
+    <details class="disclosure"><summary>Connection help</summary><p>Use the private Wi-Fi or Ethernet adapter on the same subnet as the phones. Guest Wi-Fi may block connections between devices. Check TCP port 47823 on the Windows private network. Use this HTTP link only on a trusted network.</p></details>
+   </aside>
+   <section class="panel song-inbox">
+    <div class="panel-heading">
+     <h2>Song inbox</h2>
+     <div class="song-filters" role="group" aria-label="Filter songs">
+      <button aria-pressed="true" id="song-pending">Pending <span>0</span></button>
+      <button aria-pressed="false" id="song-done">Done <span>0</span></button>
+     </div>
+    </div>
+    <div id="song-list"></div>
+    <div class="empty-state" id="song-empty">
+     <span class="app-icon"><svg><use href="#i-song"/></svg></span>
+     <strong>No songs yet</strong><p>New songs appear here as soon as they arrive.</p>
+    </div>
+    <p class="song-privacy"><svg><use href="#i-screen"/></svg>Only operators see submissions and alerts. Nothing goes live automatically.</p>
+   </section>
+  </div>
+  <dialog class="app-dialog song-viewer" id="song-viewer" aria-labelledby="song-viewer-title">
+   <div class="panel-heading"><h2 id="song-viewer-title"></h2><button class="button small" id="song-viewer-close">Close</button></div>
+   <div class="song-image-wrap"><img id="song-image" alt=""></div>
+   <p id="song-caption"></p>
+   <div class="dialog-actions"><button class="button small" id="song-zoom">Zoom in</button><a class="button small" id="song-save" download="song.jpg">Save photo</a></div>
+  </dialog>
+  <dialog class="app-dialog" id="song-confirm" aria-labelledby="song-confirm-heading">
+   <h2 id="song-confirm-heading">Delete this submission?</h2>
+   <p id="song-delete-name"></p>
+   <p>Deleting removes the song and any attached photo from this computer.</p>
+   <div class="dialog-actions"><button class="button" id="song-cancel" autofocus>Cancel</button><button class="button" id="song-delete">Delete</button></div>
+  </dialog>
+ </section>
  <section class="view" id="view-layouts"><p id="layout-load-status" class="status-text" role="status">Opening screen editor…</p><div id="layout-workspace"></div></section>
  <section class="view" id="view-media"><div class="compact-heading"><div><h1>MediaCue</h1><p>Video and audio downloads for your service.</p></div><button class="button" id="open-media-folder"><svg><use href="#i-folder"/></svg>Media folder</button></div>
  <div class="media-layout"><div><section class="panel media-form"><div class="panel-heading"><h2>Add media</h2><span class="small-tag">YOUTUBE</span></div><form id="download-form"><label>YouTube video link<div class="input-action"><input type="url" id="media-url" placeholder="https://www.youtube.com/watch?v=…" required><button type="button" class="button" id="inspect-media">Check link</button></div></label><p id="media-metadata" class="status-text" role="status">Paste a single video link to get started.</p><div class="form-grid"><label>File format<select id="media-format"><option value="mp4">MP4 video</option><option value="mp3">MP3 audio</option></select></label><label id="quality-label">Maximum resolution<select id="media-quality"><option value="720">720p · HD</option><option value="1080" selected>1080p · Full HD</option><option value="2160">2160p · 4K</option></select></label></div><label class="checkbox-label"><input type="checkbox" id="media-authorized" required><span>I confirm this download is authorised by YouTube or I have YouTube’s prior written permission, and I have any required permission from the rights holder to download and use this content.</span></label><button class="button primary" type="submit" id="download-button"><svg><use href="#i-download"/></svg>Download</button></form></section>
@@ -87,5 +150,12 @@
 </section>
 <section class="panel settings-panel"><h2>Church details</h2><form id="workspace-form"><label>Workspace name<input id="church-name" placeholder="Your church name" maxlength="200"></label><button type="submit" class="button primary">Save name</button></form></section><section class="panel settings-panel"><details class="disclosure"><summary>Files on this computer</summary><div class="path-row"><span>Settings, election and audit trail</span><code id="data-path"></code><button class="text-button" data-folder="data">Open folder →</button></div><div class="path-row"><span>Downloaded media</span><code id="media-path"></code><button class="text-button" data-folder="media">Open folder →</button></div><div class="path-row"><span>Media tools</span><code id="tools-path"></code><button class="text-button" data-folder="tools">Open folder →</button></div><p class="inset-help">VerseCue keeps Bible imports, models and transcripts in its local browser storage. Use VerseCue’s own export controls to back those up.</p></details></section></div><aside><section class="panel compact-panel"><h2>ChurchKit <span data-app-version>0.5.0</span></h2><p>Windows 10 / 11 · 64-bit</p><p>Scripture, elections and media in one workspace.</p><p class="subtle">Development preview. Rehearse your microphone and ProPresenter output before a service.</p></section></aside></div></section>
  </main><footer class="statusbar"><span><i class="dot green"></i>Local workspace</span><span id="status-election">Election auto-save ready</span><span id="status-recording">Transcription idle</span><span class="status-right"><span data-app-version>0.5.0</span> · Windows</span></footer>
-</div><div id="toast" class="toast" role="status" hidden></div><script src="/votecue.js"></script><script src="/updates.js"></script><script src="/app.js"></script><script src="/audio-cue.js"></script>
+</div><div id="toast" class="toast" role="status" hidden></div>
+<aside id="song-alert" hidden aria-label="SongCue notification">
+ <span class="app-icon"><svg><use href="#i-song"/></svg></span>
+ <div role="status" aria-live="polite" aria-atomic="true"><strong id="song-alert-title"></strong><span id="song-alert-detail"></span></div>
+ <button id="song-review" class="button small primary">Review</button>
+ <button id="song-dismiss" aria-label="Dismiss song alert">×</button>
+</aside>
+<script src="/votecue.js"></script><script src="/updates.js"></script><script src="/song-cue.js"></script><script src="/app.js"></script><script src="/audio-cue.js"></script>
 </body></html>

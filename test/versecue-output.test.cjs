@@ -3,7 +3,8 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const html=fs.readFileSync(require.resolve('../public/modules/versecue.html'),'utf8');
+// Windows checkouts may contain CRLF across the two-line end marker.
+const html=fs.readFileSync(require.resolve('../public/modules/versecue.html'),'utf8').replace(/\r\n/g,'\n');
 const source=fs.readFileSync(require.resolve('../public/modules/versecue-bridge.js'),'utf8');
 const start=html.indexOf('/* Local ProPresenter output, with one pending automatic passage. */');
 const endMarker='window.ProPresenterControls=ProPresenterControls;\n})();';

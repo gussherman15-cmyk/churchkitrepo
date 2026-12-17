@@ -7,6 +7,13 @@ runtime code, Bible content, speech models or other separately licensed
 materials. Retain their copyright, attribution and licence notices, including
 the applicable notices embedded in `public/modules/versecue.html`.
 
+## Offline QR codes
+
+SongCue uses [uqr 0.1.2](https://github.com/unjs/uqr), copyright Project
+Nayuki and Anthony Fu, under the MIT licence. The unmodified CommonJS file
+from the npm package (dist/index.cjs) and licence are included in
+server/vendor/uqr.cjs and server/vendor/uqr-LICENSE.txt.
+
 ## Desktop runtime
 
 The existing Windows runtime uses Electron 45.7.0 with its upstream license and Chromium third-party notices included by Electron's Windows package. The 0.6.0 application-only update retains that installed runtime and distributes no new Electron runtime copy. Source: https://github.com/electron/electron/tree/v45.7.0 . electron-builder 26.18.0 is a build-time tool; https://github.com/electron-userland/electron-builder . See their upstream licensing for each component.

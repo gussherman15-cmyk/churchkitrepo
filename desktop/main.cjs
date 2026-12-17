@@ -1,5 +1,6 @@
 'use strict';
-const {app,BrowserWindow,ipcMain,dialog,shell,session,Menu}=require('electron');
+const {app,BrowserWindow,ipcMain,dialog,shell,session,Menu,Notification}=require('electron');
+const {createSongAlert}=require('./song-alert.cjs');
 const path=require('node:path');
 const fs=require('node:fs');
 const crypto=require('node:crypto');
@@ -29,7 +30,8 @@ function showOutput(){if(output&&!output.isDestroyed()){output.focus();return;}
  output=new BrowserWindow(options({width:1280,height:720,transparent:true,backgroundColor:'#00000000',title:'ChurchKit · Audience output'}));guard(output);output.loadURL(local.origin+'/output');output.on('closed',()=>output=null);
  output.webContents.on('before-input-event',(e,input)=>{if(input.key==='F11'&&input.type==='keyDown'){output.setFullScreen(!output.isFullScreen());e.preventDefault();}if(input.key==='Escape')output.setFullScreen(false);});
 }
-function createLocalServer(){return createChurchKitServer({dataDir:path.join(app.getPath('appData'),'ChurchKit'),mediaDir:path.join(app.getPath('videos'),'ChurchKit'),toolsDir:app.isPackaged?path.join(process.resourcesPath,'tools'):path.join(__dirname,'..','tools'),chromeSpeechLauncher});}
+function createLocalServer(){return createChurchKitServer({dataDir:path.join(app.getPath('appData'),'ChurchKit'),mediaDir:path.join(app.getPath('videos'),'ChurchKit'),toolsDir:app.isPackaged?path.join(process.resourcesPath,'tools'):path.join(__dirname,'..','tools'),chromeSpeechLauncher,
+ onSongSubmitted:createSongAlert({Notification,getWindow:()=>main})});}
 async function restartForUpdate(){
  quitting=true;
  try{
@@ -117,6 +119,7 @@ app.whenReady().then(async()=>{
   main=new BrowserWindow(options({width:1520,height:980,minWidth:1080,minHeight:700,title:'ChurchKit'}));guard(main);await main.loadURL(local.origin+'/');
   Menu.setApplicationMenu(Menu.buildFromTemplate([{label:'ChurchKit',submenu:[{label:'Audience output',click:showOutput},{type:'separator'},{role:'quit'}]},{label:'View',submenu:[{role:'togglefullscreen'},{role:'resetzoom'},{role:'zoomin'},{role:'zoomout'},...(!app.isPackaged?[{role:'toggleDevTools'}]:[])]},{label:'Edit',submenu:[{role:'undo'},{role:'redo'},{type:'separator'},{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]}]));
   main.on('close',event=>{if(!quitting){event.preventDefault();app.quit();}});
+  main.on('focus',()=>main.flashFrame(false));
   main.on('closed',()=>{main=null;});
  }catch(e){try{updateContext?.manager.recordLoadFailure(e);}catch{}dialog.showErrorBox('ChurchKit could not start',e.code==='EADDRINUSE'?'Port 47821 is already in use. Close the other ChurchKit window or local server, then try again.':e.message);app.quit();}
 });
