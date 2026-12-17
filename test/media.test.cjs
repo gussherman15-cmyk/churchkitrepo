@@ -256,6 +256,71 @@ test('queue runs one download at a time, parses progress, verifies files, and pe
   assert.ok(!calls.some(call => call.args.includes('--exec') || call.args.includes('--cookies')));
 });
 
+test('batch validates every row before running a tool or adding work', async t => {
+  const f = fixture(t);
+  for (const urls of [[], ['  '], [null], URL, [URL + ' ' + URL]]) {
+    await assert.rejects(f.manager.enqueueBatch({urls}), {code: 'MEDIA_URL'});
+  }
+  await assert.rejects(f.manager.enqueueBatch({urls: [URL, 'bad', '', 'https://youtube.com/playlist?list=abc']}), /lines 2, 4/);
+  await assert.rejects(f.manager.enqueueBatch({urls: Array(21).fill(URL)}), /20 links/);
+  await assert.rejects(f.manager.enqueueBatch({urls: [URL], quality: '1080p'}), {code: 'MEDIA_QUALITY'});
+  await assert.rejects(f.manager.enqueueBatch({urls: [URL], format: '--exec'}), {code: 'MEDIA_FORMAT'});
+  assert.deepEqual(f.manager.list(), []);
+  assert.deepEqual(f.invocations, []);
+});
+
+test('batch skips duplicate IDs, runs sequentially and continues after a failed item', async t => {
+  const f = fixture(t);
+  const urls = ['  ' + URL, '', 'https://youtu.be/YE7VzlLtp-4?si=test', 'https://youtu.be/abcdefghijk', 'https://youtu.be/zzzzzzzzzzz'];
+  const {jobs, duplicates} = await f.manager.enqueueBatch({urls, format: 'mp3', quality: '720'});
+  assert.equal(duplicates, 1);
+  assert.equal(jobs.length, 3);
+  assert.ok(jobs.every(j => j.format === 'mp3' && j.batchSize === 3 && j.batchId === jobs[0].batchId));
+  assert.deepEqual(f.manager.list().map(j => j.batchIndex), [1, 2, 3]);
+  assert.deepEqual(jobs.map(j => j.url.slice(-11)), ['YE7VzlLtp-4','abcdefghijk','zzzzzzzzzzz']);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(f.dataDir,'media-jobs.json'))).jobs.length, 3);
+  await waitFor(() => f.downloads.length === 1);
+  await f.manager.cancel(jobs[2].id);
+  f.downloads[0].end(1);
+  await waitFor(() => f.downloads.length === 2);
+  const file = path.join(f.mediaDir, jobs[1].id + '-Song.mp3');
+  fs.writeFileSync(file, 'audio test fixture');
+  f.downloads[1].stdout.write('CKFILE:' + JSON.stringify(file) + '\n');
+  f.downloads[1].end(0);
+  await waitFor(() => f.manager.list()[1].status === 'completed');
+  assert.deepEqual(f.manager.list().map(j => j.status), ['failed', 'completed', 'cancelled']);
+  assert.equal(f.peak, 1);
+  const calls = f.invocations.filter(item => item.args.includes('--no-simulate'));
+  assert.deepEqual(calls.map(item => item.args.at(-1)), jobs.slice(0, 2).map(j => j.url));
+  assert.ok(calls.every(c => c.args.includes('--extract-audio') && c.args.includes('--no-playlist') && !c.options.shell));
+});
+
+test('batch capacity is shared with single jobs and concurrent requests are atomic', async t => {
+  const f = fixture(t);
+  const urls = Array.from({length: 10}, (_, i) => 'https://youtu.be/' + String(i).padStart(11, '0'));
+  const first = await f.manager.enqueue({url: URL});
+  const results = await Promise.allSettled([f.manager.enqueueBatch({urls}), f.manager.enqueueBatch({urls})]);
+  assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
+  assert.equal(results.find(r => r.status === 'rejected').reason.code, 'MEDIA_QUEUE');
+  assert.equal(f.manager.list().length, 11);
+  assert.equal(f.manager.list().at(-1).id, first.id);
+  await f.manager.enqueueBatch({urls: urls.slice(0,9)});
+  await assert.rejects(f.manager.enqueue({url: URL}), {code: 'MEDIA_QUEUE'});
+  assert.equal(f.manager.list().length, 20);
+});
+
+test('failed queue persistence rolls back the whole new batch', async t => {
+  const f = fixture(t);
+  const queuePath = path.join(f.dataDir, 'media-jobs.json');
+  fs.mkdirSync(queuePath);
+  try {
+    await assert.rejects(f.manager.enqueueBatch({urls: [URL, 'https://youtu.be/abcdefghijk']}));
+    assert.deepEqual(f.manager.list(), []);
+    await tick();
+    assert.equal(f.downloads.length, 0);
+  } finally { fs.rmdirSync(queuePath); }
+});
+
 test('untrusted titles never enter executable arguments, and format or quality flags are rejected', async t => {
   const f = fixture(t);
   await assert.rejects(f.manager.enqueue({ url: URL, format: 'mp4 --exec calc.exe' }), { code: 'MEDIA_FORMAT' });

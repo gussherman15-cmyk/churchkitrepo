@@ -200,17 +200,82 @@ async function checkTools(force=false){
 }
 run($('#refresh-tools'),()=>checkTools(true));
 $('#media-format').addEventListener('change',()=>{$('#media-quality').disabled=$('#media-format').value==='mp3';});
-function mediaAuthorization(){const checkbox=$('#media-authorized');if(!checkbox.checked){checkbox.reportValidity();throw new Error('Confirm YouTube authorisation and any required rights-holder permission first.');}return {authorized:true,authorization:'youtube-permission-v1'};}
-run($('#inspect-media'),async()=>{const permission=mediaAuthorization();mediaInfo=null;setStatus('#media-metadata','Checking the video…');try{mediaInfo=await request('/api/media/inspect',{url:$('#media-url').value.trim(),...permission});const mins=mediaInfo.duration?Math.round(mediaInfo.duration/60)+' min · ':'';setStatus('#media-metadata',mediaInfo.title+' · '+mins+(mediaInfo.channel||'YouTube'));}catch(e){setStatus('#media-metadata',e.message,true);throw e;}});
-$('#media-url').addEventListener('input',()=>{mediaInfo=null;$('#media-authorized').checked=false;});
-$('#download-form').addEventListener('submit',event=>{event.preventDefault();busy(event.submitter,async()=>{const permission=mediaAuthorization();const job=await request('/api/media/jobs',{url:$('#media-url').value.trim(),format:$('#media-format').value,quality:$('#media-quality').value,title:mediaInfo?.title,...permission});mediaJobs=[job,...mediaJobs.filter(j=>j.id!==job.id)];renderJobs();toast('Media added to the queue.');}).catch(()=>{});});
+const mediaFields=$('#media-fields'),mediaUrl=$('#media-url'),mediaUrls=$('#media-urls'),mediaPermission=$('#media-authorized');
+let batchMode=false;
+function mediaAuthorization(){
+ if(!mediaPermission.checked){mediaPermission.reportValidity();throw new Error('Confirm YouTube authorisation and any required rights-holder permission first.');}
+ return {authorized:true,authorization:'youtube-permission-v1'};
+}
+function batchCount(){
+ const count=mediaUrls.value.split('\n').filter(line=>line.trim()).length;
+ $('#media-batch-count').textContent=count+' / 20 links';
+ $('#media-batch-count').classList.toggle('error',count>20);
+ mediaUrls.setCustomValidity(count>20?'Add up to 20 links per batch.':count?'':'Paste at least one YouTube link.');
+}
+function linksChanged(){
+ mediaInfo=null;
+ mediaPermission.checked=false;
+ if(batchMode)batchCount();
+ setStatus('#media-metadata',batchMode?'One video per line. Duplicates are skipped and downloads run in order.':'Use Check link to preview the video.');
+}
+function mediaMode(batch){
+ batchMode=batch;
+ $('#media-single').setAttribute('aria-pressed',String(!batch));
+ $('#media-batch').setAttribute('aria-pressed',String(batch));
+ $('#media-single-fields').hidden=mediaUrl.disabled=batch;
+ $('#media-batch-fields').hidden=mediaUrls.disabled=!batch;
+ $('#download-button span').textContent=batch?'Download batch':'Download';
+ linksChanged();
+}
+$('#media-single').onclick=()=>mediaMode(false);
+$('#media-batch').onclick=()=>mediaMode(true);
+mediaUrl.addEventListener('input',linksChanged);
+mediaUrls.addEventListener('input',linksChanged);
+run($('#inspect-media'),async()=>{
+ const permission=mediaAuthorization();
+ mediaInfo=null;
+ mediaFields.disabled=true;
+ setStatus('#media-metadata','Checking the video…');
+ try{
+  mediaInfo=await request('/api/media/inspect',{url:mediaUrl.value.trim(),...permission});
+  const mins=mediaInfo.duration?Math.round(mediaInfo.duration/60)+' min · ':'';
+  setStatus('#media-metadata',mediaInfo.title+' · '+mins+(mediaInfo.channel||'YouTube'));
+ }catch(e){setStatus('#media-metadata',e.message,true);throw e;}
+ finally{mediaFields.disabled=false;}
+});
+$('#download-form').addEventListener('submit',async event=>{
+ event.preventDefault();
+ if(mediaFields.disabled)return;
+ try{
+  const options={format:$('#media-format').value,quality:$('#media-quality').value,...mediaAuthorization()};
+  mediaFields.disabled=true;
+  const result=batchMode
+   ? await request('/api/media/batch',{urls:mediaUrls.value.split('\n'),...options})
+   : {jobs:[await request('/api/media/jobs',{url:mediaUrl.value.trim(),title:mediaInfo?.title,...options})]};
+  // A progress event may arrive ahead of the HTTP response.
+  const existing=new Map(mediaJobs.map(job=>[job.id,job]));
+  const added=result.jobs.filter(job=>!existing.has(job.id));
+  mediaJobs=[...added,...mediaJobs];
+  renderJobs();
+  mediaPermission.checked=false;
+  if(batchMode){
+   mediaUrls.value='';
+   batchCount();
+   const n=result.jobs.length,skipped=result.duplicates;
+   const message='Queued '+n+(n===1?' video.':' videos.')+(skipped?' Skipped '+skipped+(skipped===1?' duplicate.':' duplicates.'):'');
+   setStatus('#media-metadata',message);
+   toast(message);
+  }else toast('Media added to the queue.');
+ }catch(e){setStatus('#media-metadata',e.message,true);}
+ finally{mediaFields.disabled=false;}
+});
 function renderJobs(){
  const active=mediaJobs.filter(j=>['queued','running','downloading','processing'].includes(j.status)).length;$('#queue-count').hidden=active===0;$('#queue-count').textContent=active;$('#jobs-summary').textContent=mediaJobs.length?(active+' active · '+mediaJobs.length+' total'):'No downloads yet';
  if(!mediaJobs.length)return;
- $('#media-jobs').innerHTML=mediaJobs.map(j=>{const done=j.status==='completed',canCancel=['queued','running','downloading','processing'].includes(j.status);const progress=typeof j.progress==='number'?j.progress:Number(j.progress?.percent||0);return '<div class="job"><div class="job-top"><div><div class="job-title">'+escapeHTML(j.title||j.url)+'</div><div class="job-meta">'+escapeHTML(j.format.toUpperCase())+' · '+escapeHTML(j.status)+(j.format==='mp4'?' · up to '+j.quality+'p':'')+'</div></div><div class="job-actions">'+(canCancel?'<button class="text-button" data-cancel="'+escapeHTML(j.id)+'">Cancel</button>':'')+(done?'<button class="text-button" data-file="'+escapeHTML(j.id)+'">Show file ↗</button>':'')+(['failed','cancelled','interrupted'].includes(j.status)?'<button class="text-button" data-retry="'+escapeHTML(j.id)+'">Retry</button>':'')+'</div></div>'+(canCancel?'<div class="progress-track"><span style="width:'+Math.min(100,Math.max(0,progress))+'%"></span></div>':'')+(j.error?'<p class="job-error">'+escapeHTML(j.error)+'</p>':'')+'</div>';}).join('');
+ $('#media-jobs').innerHTML=mediaJobs.map(j=>{const done=j.status==='completed',canCancel=['queued','running','downloading','processing'].includes(j.status);const progress=typeof j.progress==='number'?j.progress:Number(j.progress?.percent||0);return '<div class="job"><div class="job-top"><div><div class="job-title">'+escapeHTML(j.title||j.url)+'</div><div class="job-meta">'+(j.batchId?'Batch '+escapeHTML(j.batchIndex)+' of '+escapeHTML(j.batchSize)+' · ':'')+escapeHTML(j.format.toUpperCase())+' · '+escapeHTML(j.status)+(j.format==='mp4'?' · up to '+j.quality+'p':'')+'</div></div><div class="job-actions">'+(canCancel?'<button class="text-button" data-cancel="'+escapeHTML(j.id)+'">Cancel</button>':'')+(done?'<button class="text-button" data-file="'+escapeHTML(j.id)+'">Show file ↗</button>':'')+(['failed','cancelled','interrupted'].includes(j.status)?'<button class="text-button" data-retry="'+escapeHTML(j.id)+'">Retry</button>':'')+'</div></div>'+(canCancel?'<div class="progress-track"><span style="width:'+Math.min(100,Math.max(0,progress))+'%"></span></div>':'')+(j.error?'<p class="job-error">'+escapeHTML(j.error)+'</p>':'')+'</div>';}).join('');
  $$('[data-cancel]').forEach(el=>run(el,async()=>{await request('/api/media/jobs/'+encodeURIComponent(el.dataset.cancel)+'/cancel',{});mediaJobs=await request('/api/media/jobs');renderJobs();}));
  $$('[data-file]').forEach(el=>run(el,async()=>{if(window.churchkitDesktop)await window.churchkitDesktop.showMedia(el.dataset.file);else{const a=document.createElement('a');a.href='/api/media/jobs/'+encodeURIComponent(el.dataset.file)+'/file';a.click();}}));
- $$('[data-retry]').forEach(el=>run(el,async()=>{const j=mediaJobs.find(j=>j.id===el.dataset.retry);if(!j)return;$('#media-url').value=j.url;$('#media-format').value=j.format;$('#media-quality').value=String(j.quality);$('#media-quality').disabled=j.format==='mp3';$('#media-authorized').checked=false;mediaInfo=null;setStatus('#media-metadata','Confirm permission for this video, then choose Download to retry.');$('#media-authorized').focus();$('#download-form').scrollIntoView({block:'nearest',behavior:'smooth'});}));
+ $$('[data-retry]').forEach(el=>run(el,async()=>{const j=mediaJobs.find(j=>j.id===el.dataset.retry);if(!j||mediaFields.disabled)return;mediaMode(false);mediaUrl.value=j.url;$('#media-format').value=j.format;$('#media-quality').value=String(j.quality);$('#media-quality').disabled=j.format==='mp3';$('#media-authorized').checked=false;mediaInfo=null;setStatus('#media-metadata','Confirm permission for this video, then choose Download to retry.');$('#media-authorized').focus();$('#download-form').scrollIntoView({block:'nearest',behavior:'smooth'});}));
 }
 window.addEventListener('message',event=>{
  if(event.origin!==location.origin)return;const d=event.data||{};

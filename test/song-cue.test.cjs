@@ -91,18 +91,25 @@ test('Windows alert is silent, focuses the operator on click and skips the foreg
 async function fixture(t) {
   const received = [];
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'churchkit-song-api-'));
-  const app = createChurchKitServer({dataDir, songPort: 0, onSongSubmitted: n => received.push(n)});
+  let app, origin, headers;
+  async function restart(songPort = 0) {
+    if (app) await app.close();
+    app = createChurchKitServer({dataDir, songPort, onSongSubmitted: n => received.push(n)});
+    origin = await app.listen(0);
+    const page = await fetch(origin, {headers: {Connection: 'close'}});
+    const cookie = page.headers.get('set-cookie').split(';')[0];
+    await page.arrayBuffer();
+    headers = {Cookie: cookie, Origin: origin, 'X-ChurchKit-Client': '1', 'Content-Type': 'application/json'};
+  }
   t.after(async () => {
     await app.close();
     fs.rmSync(dataDir, {recursive: true, force: true});
   });
-  const origin = await app.listen(0);
-  const cookie = (await fetch(origin)).headers.get('set-cookie').split(';')[0];
-  const headers = {Cookie: cookie, Origin: origin, 'X-ChurchKit-Client': '1', 'Content-Type': 'application/json'};
+  await restart();
   const operator = (route = '', data) => fetch(origin + '/api/songs' + route, {
     headers, ...(data ? {method: 'POST', body: JSON.stringify(data)} : {})
   });
-  return {app, headers, origin, operator, received};
+  return {app, headers, origin, operator, received, restart, dataDir};
 }
 
 test('operator authentication, closed defaults and the update guard apply to SongCue', async t => {
@@ -117,7 +124,7 @@ test('operator authentication, closed defaults and the update guard apply to Son
   app.cancelUpdate();
 });
 
-test('phone form writes once, alerts only the operator and expires when stopped', {timeout: 20000}, async t => {
+test('phone form writes once, alerts only the operator and keeps the QR when closed', {timeout: 20000}, async t => {
   const address = privateNetworks()[0]?.address;
   if (!address) return t.skip('No private IPv4 interface available');
   const {app, origin, operator, headers, received} = await fixture(t);
@@ -189,7 +196,87 @@ test('phone form writes once, alerts only the operator and expires when stopped'
   }
   await operator('/stop', {});
   assert.doesNotThrow(() => app.assertCanUpdate());
-  const next = new URL(await start());
-  assert.notEqual(next.pathname, new URL(url).pathname);
-  assert.equal((await fetch(next.origin + new URL(url).pathname)).status, 404);
+  const closed = await (await fetch(url)).text();
+  assert.match(closed, /Song submissions are currently closed/);
+  assert.doesNotMatch(closed, /<form/);
+  assert.equal((await send(entry)).status, 409);
+  assert.deepEqual(received, [1]);
+  assert.equal(await start(), url);
+  assert.match(await (await fetch(url)).text(), /What are you singing/);
+});
+
+test('same QR survives restart, update freeze and deliberate replacement', {timeout: 20000}, async t => {
+  const address = privateNetworks()[0]?.address;
+  if (!address) return t.skip('No private IPv4 interface available');
+  const {operator, restart, received, app} = await fixture(t);
+  const state = async () => (await operator()).json();
+  const qr = async () => (await operator('/qr.svg')).text();
+  const initial = await (await operator('/start', {address})).json();
+  const url = initial.url, svg = await qr();
+  await operator('/stop', {});
+  app.freezeForUpdate();
+  assert.equal((await operator('/regenerate', {expectedUrl: url, address})).status, 503);
+  app.cancelUpdate();
+  assert.equal((await state()).url, url);
+  assert.equal(await qr(), svg);
+  await operator('/start', {address});
+  await restart();
+  assert.equal((await state()).active, false);
+  assert.equal((await state()).online, true);
+  assert.equal((await state()).url, url);
+  assert.equal(await qr(), svg);
+  assert.match(await (await fetch(url)).text(), /currently closed/);
+  assert.equal((await operator('/start', {address: '127.0.0.1'})).status, 400);
+  assert.equal((await operator('/start', {address, previousLink: url})).status, 400);
+  assert.equal((await operator('/regenerate', {expectedUrl: 'stale', address})).status, 400);
+  assert.equal(await qr(), svg);
+  const next = await (await operator('/regenerate', {expectedUrl: url, address})).json();
+  assert.notEqual(next.url, url);
+  assert.notEqual(await qr(), svg);
+  assert.equal(next.active, false);
+  assert.equal((await fetch(url)).status, 404);
+  assert.equal((await fetch(url + '/form.js')).status, 404);
+  assert.match(await (await fetch(next.url)).text(), /currently closed/);
+  await restart();
+  assert.equal((await state()).url, next.url);
+  await operator('/start', {address});
+  const post = target => fetch(target, {method: 'POST', headers: {Origin: new URL(target).origin,
+    'X-SongCue': '1', 'Content-Type': 'application/json'}, body: JSON.stringify(entry)});
+  assert.equal((await post(url)).status, 404);
+  assert.equal((await post(next.url)).status, 201);
+  assert.deepEqual(received, [1]);
+  const live = await (await operator('/regenerate', {expectedUrl: next.url, address})).json();
+  assert.equal(live.active, true);
+  assert.equal((await post(next.url)).status, 404);
+  assert.equal(live.songs.length, 1);
+});
+
+test('adopt a previous printed link only for the matching private network and port', async t => {
+  const address = privateNetworks()[0]?.address;
+  if (!address) return t.skip('No private IPv4 interface available');
+  const {operator, restart, dataDir} = await fixture(t);
+  const {url} = await (await operator('/start', {address})).json();
+  const port = Number(new URL(url).port);
+  fs.unlinkSync(path.join(dataDir, 'SongCue', 'link.json'));
+  await restart(port);
+  for (const previousLink of ['https://example.org/abcdefghjk', url + '?test', url + '/file', url.replace(address, '127.0.0.1')]) {
+    assert.equal((await operator('/start', {address, previousLink})).status, 400);
+  }
+  const old = await (await operator('/start', {address, previousLink: url + '/'})).json();
+  assert.equal(old.url, url);
+  await restart(port);
+  assert.equal((await (await operator()).json()).url, url);
+  assert.match(await (await fetch(url)).text(), /currently closed/);
+});
+
+test('a malformed saved link stays offline and does not stop the ChurchKit workspace', async t => {
+  const {operator, dataDir, restart} = await fixture(t);
+  const dir = path.join(dataDir, 'SongCue');
+  fs.mkdirSync(dir, {recursive: true});
+  fs.writeFileSync(path.join(dir, 'link.json'), JSON.stringify({address: '0.0.0.0', port: 47823, code: 'abcdefghjk'}));
+  await restart();
+  const state = await (await operator()).json();
+  assert.equal(state.online, false);
+  assert.equal(state.url, '');
+  assert.match(state.error, /invalid/);
 });

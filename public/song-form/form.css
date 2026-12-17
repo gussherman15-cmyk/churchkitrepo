@@ -32,6 +32,9 @@ button:disabled{opacity:.65;cursor:wait}
 .primary:active{background:#133526}
 #error{color:#9d3221;margin-top:14px;font-weight:570;font-size:15px}
 #sent{margin:16vh auto;text-align:center;overflow-wrap:anywhere}
+.closed{margin:14vh auto;text-align:center}
+.closed svg:not(.score){width:72px;height:72px;stroke-width:1.6;padding:16px;border-radius:50%;color:var(--green);background:#d8e8cc}
+.closed a{display:grid;place-items:center;border-radius:13px;text-decoration:none;font-weight:670}
 #sent h1{outline:none}
 #sent .success{width:74px;height:74px;border-radius:50%;background:#cbe4c2;padding:16px}
 footer{justify-content:center;font-size:13px;font-weight:520;gap:8px;margin:20px auto;color:#586b5e}

@@ -73,22 +73,28 @@
     <div id="song-setup">
      <label for="song-network">Church network</label>
      <select id="song-network"></select>
-     <button class="button primary full" id="song-start" disabled>Open submissions</button>
+     <details class="disclosure" id="song-migrate"><summary>Keep a QR code from 0.6.10</summary>
+      <label for="song-previous">Previous SongCue link</label>
+      <input type="url" id="song-previous" autocomplete="off" placeholder="http://…" maxlength="120">
+      <p>Paste the full address from your printed code or slide. Choose the same network address above.</p>
+     </details>
      <button class="text-button" id="song-refresh">Refresh networks</button>
-     <p id="song-tip">Open the form to get a QR code and a link to share with singers.</p>
+     <p id="song-tip">Open submissions once to save your permanent QR code.</p>
     </div>
+    <button class="button primary full" id="song-start" disabled>Open submissions</button>
+    <button class="button full" id="song-stop" hidden>Close submissions</button>
     <div id="song-live" hidden>
      <button id="song-enlarge" title="Enlarge QR code" aria-label="Enlarge QR code"><img id="song-qr" alt="Scan to submit a song"></button>
-     <label for="song-link">Link for singers</label>
+     <label for="song-link">Permanent link</label>
      <input id="song-link" readonly>
      <div class="button-pair">
       <button class="button small" id="song-copy">Copy link</button>
       <button class="button small" id="song-export"><svg><use href="#i-download"/></svg>Save slide</button>
      </div>
-     <button class="button full" id="song-stop">Close submissions</button>
-     <p>Closing the form expires this code and link. Your inbox stays on this computer.</p>
+     <p id="song-note">This code works between services. Keep the PC’s address reserved on the church router.</p>
+     <div class="song-link-tools"><button class="text-button" id="song-save-qr">Save QR image</button><button class="text-button" id="song-regenerate">Regenerate QR</button></div>
     </div>
-    <details class="disclosure"><summary>Connection help</summary><p>Use the private Wi-Fi or Ethernet adapter on the same subnet as the phones. Guest Wi-Fi may block connections between devices. Check TCP port 47823 on the Windows private network. Use this HTTP link only on a trusted network.</p></details>
+    <details class="disclosure"><summary>Connection help</summary><p>Reserve the PC’s IP address in your router’s DHCP settings before printing. Keep ChurchKit running to show the closed page between services. Phones must be on the same private subnet. Guest Wi-Fi may block connections. Check TCP port 47823 on the Windows private network.</p></details>
    </aside>
    <section class="panel song-inbox">
     <div class="panel-heading">
@@ -112,6 +118,13 @@
    <p id="song-caption"></p>
    <div class="dialog-actions"><button class="button small" id="song-zoom">Zoom in</button><a class="button small" id="song-save" download="song.jpg">Save photo</a></div>
   </dialog>
+  <dialog class="app-dialog" id="song-replace" aria-labelledby="song-replace-heading">
+   <h2 id="song-replace-heading">Replace the permanent QR code?</h2>
+   <p>Existing links, prints and slides will stop working immediately. Your songs will stay in the inbox.</p>
+   <label for="song-replace-network">Church network</label>
+   <select id="song-replace-network"></select>
+   <div class="dialog-actions"><button class="button" id="song-keep" autofocus>Keep current QR</button><button class="button primary" id="song-replace-confirm">Replace QR</button></div>
+  </dialog>
   <dialog class="app-dialog" id="song-confirm" aria-labelledby="song-confirm-heading">
    <h2 id="song-confirm-heading">Delete this submission?</h2>
    <p id="song-delete-name"></p>
@@ -121,7 +134,32 @@
  </section>
  <section class="view" id="view-layouts"><p id="layout-load-status" class="status-text" role="status">Opening screen editor…</p><div id="layout-workspace"></div></section>
  <section class="view" id="view-media"><div class="compact-heading"><div><h1>MediaCue</h1><p>Video and audio downloads for your service.</p></div><button class="button" id="open-media-folder"><svg><use href="#i-folder"/></svg>Media folder</button></div>
- <div class="media-layout"><div><section class="panel media-form"><div class="panel-heading"><h2>Add media</h2><span class="small-tag">YOUTUBE</span></div><form id="download-form"><label>YouTube video link<div class="input-action"><input type="url" id="media-url" placeholder="https://www.youtube.com/watch?v=…" required><button type="button" class="button" id="inspect-media">Check link</button></div></label><p id="media-metadata" class="status-text" role="status">Paste a single video link to get started.</p><div class="form-grid"><label>File format<select id="media-format"><option value="mp4">MP4 video</option><option value="mp3">MP3 audio</option></select></label><label id="quality-label">Maximum resolution<select id="media-quality"><option value="720">720p · HD</option><option value="1080" selected>1080p · Full HD</option><option value="2160">2160p · 4K</option></select></label></div><label class="checkbox-label"><input type="checkbox" id="media-authorized" required><span>I confirm this download is authorised by YouTube or I have YouTube’s prior written permission, and I have any required permission from the rights holder to download and use this content.</span></label><button class="button primary" type="submit" id="download-button"><svg><use href="#i-download"/></svg>Download</button></form></section>
+ <div class="media-layout"><div><section class="panel media-form">
+  <div class="panel-heading"><h2>Add media</h2><span class="small-tag">YOUTUBE</span></div>
+  <form id="download-form">
+   <fieldset id="media-fields">
+    <div class="media-modes" role="group" aria-label="Download mode">
+     <button type="button" aria-pressed="true" id="media-single">Single video</button>
+     <button type="button" aria-pressed="false" id="media-batch">Batch download</button>
+    </div>
+    <div id="media-single-fields">
+     <label for="media-url">YouTube video link</label>
+     <div class="input-action"><input type="url" id="media-url" placeholder="https://www.youtube.com/watch?v=…" required><button type="button" class="button" id="inspect-media">Check link</button></div>
+    </div>
+    <div id="media-batch-fields" hidden>
+     <div class="media-batch-heading"><label for="media-urls">YouTube video links</label><span class="subtle" id="media-batch-count">0 / 20 links</span></div>
+     <textarea id="media-urls" rows="5" disabled required maxlength="42000" spellcheck="false" autocapitalize="off" placeholder="Paste one YouTube video link per line" aria-describedby="media-batch-count media-metadata"></textarea>
+    </div>
+    <p id="media-metadata" class="status-text" role="status">Paste a single video link to get started.</p>
+    <div class="form-grid">
+     <label>File format<select id="media-format"><option value="mp4">MP4 video</option><option value="mp3">MP3 audio</option></select></label>
+     <label id="quality-label">Maximum resolution<select id="media-quality"><option value="720">720p · HD</option><option value="1080" selected>1080p · Full HD</option><option value="2160">2160p · 4K</option></select></label>
+    </div>
+    <label class="checkbox-label"><input type="checkbox" id="media-authorized" required><span>I confirm I have YouTube’s authorisation or prior written permission and any required rights-holder permission to download and use every video listed.</span></label>
+    <button class="button primary" type="submit" id="download-button"><svg><use href="#i-download"/></svg><span>Download</span></button>
+   </fieldset>
+  </form>
+ </section>
  <section class="panel queue-panel"><div class="panel-heading"><h2>Download queue</h2><span class="subtle" id="jobs-summary">No downloads yet</span></div><div id="media-jobs"><div class="empty-state"><svg><use href="#i-download"/></svg><strong>No downloads yet.</strong><p>Add a video link above to get started.</p></div></div></section></div>
  <aside><section class="panel"><div class="panel-heading"><h2>Download tools</h2><button class="text-button" id="refresh-tools">Check again</button></div><p id="media-tools-summary" class="inset-help">Tools not checked yet.</p><details class="disclosure tools-details"><summary>Tool details</summary><div id="dependency-list" class="dependency-list">Tool availability has not been checked.</div></details></section><section class="panel compact-panel"><h3>Into ProPresenter</h3><p>When a download finishes, use <strong>Show file</strong> and drag the MP4 or MP3 into ProPresenter’s media bin or playlist.</p><p class="subtle">The download queue does not trigger media on the live screen.</p></section></aside></div>
  </section>

@@ -4,6 +4,8 @@
   const panel = document.getElementById('view-songs');
   const viewer = el('viewer'), image = el('image'), confirm = el('confirm');
   const network = el('network'), link = el('link'), qr = el('qr');
+  const replace = el('replace'), replaceNetwork = el('replace-network');
+  let networks = [], savedAddress = '', replacingUrl = '';
   const notify = (text, error = false) => window.ChurchKitBridge.notify(text, error);
   const request = (route = '', body) => window.ChurchKitBridge.request('/api/songs' + route, body);
   const date = new Intl.DateTimeFormat('en-AU', {day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'});
@@ -99,23 +101,30 @@
     if (latest && !rows.some(r => !r.done && r.id === latest.id)) dismiss();
     error(state.error);
     el('status').classList.toggle('connected', state.active);
-    el('status').querySelector('span').textContent = state.active ? 'Accepting songs' : 'Form closed';
-    el('live').hidden = !state.active;
-    el('setup').hidden = state.active;
+    el('status').querySelector('span').textContent = state.active ? 'Accepting songs' :
+      state.url && !state.online ? 'Link offline' : 'Form closed';
+    savedAddress = state.address;
+    networks = state.networks;
+    el('live').hidden = !state.url;
+    el('setup').hidden = !!state.url;
+    el('start').hidden = state.active;
+    el('stop').hidden = !state.active;
+    el('note').textContent = (state.online && !state.active ? 'Scans show a closed message. ' : '') +
+      'Reserve ' + savedAddress + ' on the church router to keep this code working.';
     if (link.value !== state.url) {
       link.value = state.url;
       if (viewer.open && viewer.classList.contains('qr')) viewer.close();
       if (state.url) qr.src = '/api/songs/qr.svg?v=' + Date.now();
       else qr.removeAttribute('src');
     }
-    if (!state.active) {
+    if (!state.url) {
       const previous = network.value;
       network.replaceChildren(...state.networks.map(n => new Option(n.name + ' · ' + n.address, n.address)));
       if (state.networks.some(n => n.address === previous)) network.value = previous;
-      el('tip').textContent = network.value ? 'Open the form to get a QR code and a link to share with singers.' :
+      el('tip').textContent = network.value ? 'Open submissions once to save a permanent QR. Reserve this address on your router before printing.' :
         'No private network found. Connect this computer to the church Wi-Fi or Ethernet, then refresh.';
     }
-    el('start').disabled = busy || !network.value;
+    controls();
     el('pending').querySelector('span').textContent = state.pending;
     el('done').querySelector('span').textContent = rows.length - state.pending;
     filter(done);
@@ -128,22 +137,41 @@
       if (id === version) render(state);
     } catch (e) { if (id === version) error(e.message); }
   }
+  function controls() {
+    el('start').disabled = busy || !(savedAddress || network.value);
+    el('stop').disabled = el('regenerate').disabled = busy;
+  }
   async function change(route, body) {
     if (busy) return;
     const id = ++version;
-    busy = el('start').disabled = el('stop').disabled = true;
+    busy = true;
+    controls();
     try {
       const state = await request(route, body);
       if (id === version) render(state);
     } catch (e) { error(e.message); }
-    finally {
-      busy = el('stop').disabled = false;
-      el('start').disabled = !network.value;
-    }
+    finally { busy = false; controls(); }
   }
   el('refresh').onclick = refresh;
-  el('start').onclick = () => change('/start', {address: network.value});
+  el('start').onclick = () => change('/start', {
+    address: savedAddress || network.value,
+    previousLink: savedAddress ? '' : el('previous').value.trim()
+  });
   el('stop').onclick = () => change('/stop', {});
+  el('regenerate').onclick = async () => {
+    await refresh();
+    if (replace.open || !link.value) return;
+    replacingUrl = link.value;
+    replaceNetwork.replaceChildren(...networks.map(n => new Option(n.name + ' · ' + n.address, n.address)));
+    if (networks.some(n => n.address === savedAddress)) replaceNetwork.value = savedAddress;
+    if (!replaceNetwork.value) { error('Connect to the church network before replacing the code.'); return; }
+    replace.showModal();
+  };
+  el('keep').onclick = () => replace.close();
+  el('replace-confirm').onclick = () => {
+    replace.close();
+    void change('/regenerate', {address: replaceNetwork.value, expectedUrl: replacingUrl});
+  };
   el('copy').onclick = async () => {
     try {
       await navigator.clipboard.writeText(link.value);
@@ -180,6 +208,23 @@
     el('zoom').textContent = 'Zoom in';
   };
 
+  function savePNG(canvas, filename) {
+    const download = element('a');
+    download.href = canvas.toDataURL('image/png');
+    download.download = filename;
+    download.click();
+  }
+  el('save-qr').onclick = async () => {
+    const url = link.value;
+    try {
+      await qr.decode();
+      if (!url || url !== link.value) throw new Error('The link changed.');
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1480;
+      canvas.getContext('2d').drawImage(qr, 0, 0, canvas.width, canvas.height);
+      savePNG(canvas, 'SongCue-QR.png');
+    } catch { notify('Could not save the QR code. Refresh SongCue and try again.', true); }
+  };
   // Compose a standalone slide with just the invite. No inbox data, network
   // name or operator controls can accidentally end up on the projector.
   el('export').onclick = async () => {
@@ -207,11 +252,8 @@
       line('add a song title or photo.', 120, 697, 51, 400, '#e4f2e7', 880);
       line(url, 120, 890, 46, 600, '#c5e4b1', 898);
       ctx.drawImage(qr, 1060, 170, 740, 740);
-      const download = element('a');
-      download.href = canvas.toDataURL('image/png');
-      download.download = 'SongCue-QR.png';
-      download.click();
-    } catch { notify('Could not save the QR slide. Check the form is open and try again.', true); }
+      savePNG(canvas, 'SongCue-Slide.png');
+    } catch { notify('Could not save the QR slide. Refresh SongCue and try again.', true); }
   };
   window.ChurchKitSongs = {
     open() { if (latest) done = false; dismiss(); void refresh(); },

@@ -4,19 +4,33 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const {randomInt} = require('node:crypto');
-const {privateNetworks, onSubnet} = require('./private-network.cjs');
+const {privateIP, privateNetworks, onSubnet} = require('./private-network.cjs');
+const {readJSON, writeJSON} = require('./storage.cjs');
 const {createSongInbox, reject, MAX_BODY} = require('./song-inbox.cjs');
 
 const PORT = 47823;
 
-function formAssets(route) {
+const CODE = /^[abcdefghjkmnpqrstuvwxyz23456789]{10}$/;
+const CLOSED = 'Song submissions are currently closed.';
+
+function newCode(previous) {
+  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
+  let code;
+  do {
+    code = Array.from({length: 10}, () => alphabet[randomInt(alphabet.length)]).join('');
+  } while (code === previous);
+  return code;
+}
+
+function formAssets() {
   const read = name => fs.readFileSync(path.join(__dirname, '../public', name));
   return new Map([
-    [route + '/', ['text/html; charset=utf-8', read('song-form/index.html')]],
-    [route + '/form.css', ['text/css; charset=utf-8', read('song-form/form.css')]],
-    [route + '/form.js', ['text/javascript; charset=utf-8', read('song-form/form.js')]],
-    [route + '/font.ttf', ['font/ttf', read('fonts/KumbhSans-variable.ttf')]],
-    [route + '/mark.svg', ['image/svg+xml', read('mark.svg')]]
+    ['/', ['text/html; charset=utf-8', read('song-form/index.html')]],
+    ['/closed', ['text/html; charset=utf-8', read('song-form/closed.html')]],
+    ['/form.css', ['text/css; charset=utf-8', read('song-form/form.css')]],
+    ['/form.js', ['text/javascript; charset=utf-8', read('song-form/form.js')]],
+    ['/font.ttf', ['font/ttf', read('fonts/KumbhSans-variable.ttf')]],
+    ['/mark.svg', ['image/svg+xml', read('mark.svg')]]
   ]);
 }
 
@@ -37,7 +51,7 @@ async function readSubmission(req) {
 // Only this separate listener accepts phone connections. It has no routes for
 // inbox reads, saved photos, operator commands or the audience snapshot.
 function phoneHandler(session, receive) {
-  const assets = formAssets(session.route);
+  const assets = formAssets();
   const attempts = new Map();
   let uploads = 0;
   function limit(ip) {
@@ -65,7 +79,8 @@ function phoneHandler(session, receive) {
           res.writeHead(302, {Location: session.route + '/'});
           return res.end();
         }
-        const asset = assets.get(req.url);
+        const relative = req.url.startsWith(session.route + '/') ? req.url.slice(session.route.length) : '';
+        const asset = assets.get(relative === '/' && !session.gate ? '/closed' : relative);
         if (!asset) {
           res.writeHead(404, {'Content-Type': 'text/plain; charset=utf-8'});
           return res.end('This link is no longer valid. Ask the team for the latest SongCue QR code.');
@@ -75,10 +90,17 @@ function phoneHandler(session, receive) {
       }
       if (req.method !== 'POST' || req.url !== session.route) reject(404, 'Scan the current QR code and try again.');
       if (req.headers.origin !== 'http://' + session.host || req.headers['x-songcue'] !== '1') reject(403, 'Use the song form.');
+      const gate = session.gate;
+      if (!gate) reject(409, CLOSED);
       limit(remote);
       if (uploads >= 6) reject(503, 'Several photos are arriving. Try again in a moment.');
       uploads++;
-      try { receive(await readSubmission(req)); }
+      try {
+        const body = await readSubmission(req);
+        // An upload started before a close or QR replacement cannot cross it.
+        if (gate !== session.gate) reject(409, 'The form changed. Open the current link and try again.');
+        receive(body);
+      }
       finally { uploads--; }
       res.writeHead(201, {'Content-Type': 'application/json'});
       res.end('{"ok":true}');
@@ -93,78 +115,188 @@ function phoneHandler(session, receive) {
 
 function createSongCue({dataDir, port = PORT, onChange = () => {}}) {
   const inbox = createSongInbox(dataDir);
-  let current = null, lastError = '';
+  const file = path.join(dataDir, 'SongCue', 'link.json');
+  let saved = null, current = null, lastError = '', timer = null, configError = '';
+  let operation = Promise.resolve();
 
+  // Serialise changes from multiple operator windows, network recovery and exit.
+  function serial(action) {
+    const result = operation.then(action);
+    operation = result.catch(() => {});
+    return result;
+  }
+  function makeLink({address, port, code}) {
+    const url = 'http://' + address + ':' + port + '/' + code;
+    const qr = require('./vendor/uqr.cjs').renderSVG(url, {border: 4, ecc: 'M'});
+    return {address, port, code, url, qr};
+  }
   function summary() {
-    return {active: !!current?.server.listening, pending: inbox.pending()};
+    return {active: !!current?.gate, pending: inbox.pending()};
   }
   function status() {
     return {
-      ...summary(), url: current?.url || '', address: current?.network.address || '',
+      ...summary(), online: !!current?.server.listening,
+      url: saved?.url || '', address: saved?.address || '',
       networks: privateNetworks().map(({name, address}) => ({name, address})),
-      error: lastError, songs: inbox.list()
+      error: configError || lastError, songs: inbox.list()
     };
   }
   function changed(received) {
-    // Notifications are best effort. A delivery problem must not cause a
-    // successfully saved song to be retried or announced a second time.
     try { onChange({...summary(), received}); }
     catch (error) { console.warn('SongCue alert failed:', error.message); }
   }
-  async function start(address) {
-    if (current) throw new Error('Close the current song form before opening another one.');
-    const network = privateNetworks().find(n => n.address === address);
-    if (!network) throw new Error('Choose the private network used by the singers.');
-    inbox.pending(); // Check that saved songs are readable before sharing.
-    const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
-    const code = Array.from({length: 10}, () => alphabet[randomInt(alphabet.length)]).join('');
-    const session = {network, route: '/' + code};
+  async function disconnect(session) {
+    if (!session) return;
+    session.gate = null;
+    session.host = '';
+    if (current === session) current = null;
+    const closed = new Promise(resolve => session.server.close(resolve));
+    session.server.closeAllConnections();
+    await closed;
+  }
+  async function listen(network) {
+    const session = {network, gate: null, host: '', route: ''};
     const server = http.createServer({headersTimeout: 10000, requestTimeout: 30000}, phoneHandler(session, body => {
-      if (current !== session || !session.host) reject(410, 'The song form has closed.');
       const received = inbox.submit(body);
       if (received) changed(received);
     }));
+    session.server = server;
     server.maxConnections = 48;
     server.setTimeout(30000, socket => socket.destroy());
-    current = session;
-    session.server = server;
-    lastError = '';
+    const bindPort = saved?.port || port;
     try {
       await new Promise((resolve, rejectStart) => {
         server.once('error', rejectStart);
-        server.listen(port, address, () => {
+        server.listen(bindPort, network.address, () => {
           server.removeListener('error', rejectStart);
           resolve();
         });
       });
-      if (current !== session) throw new Error('The song form was closed.');
-      server.on('error', error => { if (current === session) void stop(error.message); });
-      session.host = address + ':' + server.address().port;
-      session.url = 'http://' + session.host + session.route;
-      session.qr = require('./vendor/uqr.cjs').renderSVG(session.url, {border: 4, ecc: 'M'});
-      changed();
     } catch (error) {
-      if (current === session) await stop();
-      if (error.code === 'EADDRINUSE') throw new Error('SongCue port ' + port + ' is in use. Close the other instance and try again.');
+      if (error.code === 'EADDRINUSE') throw new Error('SongCue port ' + bindPort + ' is in use. Close the other instance and try again.');
       throw error;
     }
-  }
-  async function stop(reason = '') {
-    if (!current) return;
-    const old = current;
-    current = null;
-    old.host = '';
-    lastError = reason;
-    const closed = new Promise(resolve => old.server.close(resolve));
-    old.server.closeAllConnections();
-    changed();
-    await closed;
+    server.on('error', error => {
+      void serial(async () => {
+        if (current !== session) return;
+        await disconnect(session);
+        lastError = error.message;
+        changed();
+      });
+    });
+    return session;
   }
 
+  function watchNetwork() {
+    if (timer) return;
+    timer = setInterval(() => {
+      void serial(async () => {
+        if (!timer || !saved) return;
+        const network = privateNetworks().find(n => n.address === saved.address);
+        if (current && network && current.network.netmask === network.netmask) return;
+        if (current) await disconnect(current);
+        await reconnect(network);
+      });
+    }, 15000);
+    timer.unref();
+  }
+  // The open/closed switch is deliberately never written to disk. Restoring
+  // an existing link after a restart or network interruption only serves the
+  // closed page until the operator opens submissions.
+  async function reconnect(network) {
+    const previousError = lastError;
+    try {
+      if (!network) throw new Error('The saved SongCue address ' + saved.address + ' is unavailable. Reconnect to the church network or restore the address on your router. Your QR code is unchanged.');
+      await activate(network, saved.code, false);
+    } catch (error) {
+      lastError = error.message;
+      if (previousError !== lastError) changed();
+    }
+  }
+  async function restore() {
+    if (saved || configError) return;
+    try {
+      const value = readJSON(file, null);
+      if (!value) return;
+      if (!privateIP(value.address) || !Number.isInteger(value.port) || value.port < 1 || value.port > 65535 ||
+          (port && port !== value.port) || typeof value.code !== 'string' || !CODE.test(value.code)) {
+        throw new Error('The saved SongCue link is invalid. Check the SongCue link.json file.');
+      }
+      saved = makeLink(value);
+      watchNetwork();
+      await reconnect(privateNetworks().find(n => n.address === saved.address));
+    } catch (error) {
+      configError = error.message;
+    }
+  }
+  async function activate(network, code, accepting) {
+    const old = current;
+    const session = old?.network.address === network.address ? old : await listen(network);
+    try {
+      const details = {address: network.address, port: session.server.address().port, code};
+      if (!saved || saved.code !== code || saved.address !== network.address) {
+        const link = makeLink(details);
+        // Only advertise a new code after both the bind and atomic save succeed.
+        writeJSON(file, details);
+        saved = link;
+      }
+      session.network = network;
+      session.host = saved.address + ':' + saved.port;
+      session.route = '/' + saved.code;
+      session.gate = accepting ? {} : null;
+      current = session;
+    } catch (error) {
+      if (session !== old) await disconnect(session);
+      throw error;
+    }
+    if (old !== session) await disconnect(old);
+    lastError = '';
+    watchNetwork();
+    changed();
+  }
+  function networkFor(address) {
+    if (configError) throw new Error(configError);
+    const network = privateNetworks().find(n => n.address === address);
+    if (!network) throw new Error('Choose the private network used by the singers.');
+    return network;
+  }
+  async function start(address, previousLink) {
+    if (current?.gate) throw new Error('The song form is already open.');
+    if (saved && address !== saved.address) throw new Error('Keep the saved address to reuse your QR. Use Regenerate QR to change networks.');
+    const network = networkFor(address);
+    inbox.pending();
+    let code = saved?.code;
+    if (previousLink) {
+      if (saved) throw new Error('A permanent QR is already set up.');
+      const prefix = 'http://' + address + ':' + port + '/';
+      const url = String(previousLink).trim().replace(/\/$/, '');
+      if (!url.startsWith(prefix) || !CODE.test(url.slice(prefix.length))) {
+        throw new Error('Paste the full SongCue link from the selected network, or leave the field empty to create a new code.');
+      }
+      code = url.slice(prefix.length);
+    }
+    await activate(network, code || newCode(), true);
+  }
+  async function regenerate({address, expectedUrl}) {
+    if (!saved || saved.url !== expectedUrl) throw new Error('The song link has changed. Refresh SongCue before replacing it.');
+    await activate(networkFor(address), newCode(saved.code), !!current?.gate);
+  }
   return {
-    start, stop, summary, status,
-    get running() { return !!current; },
-    qr: () => current?.qr,
+    restore: () => serial(restore),
+    start: (address, previousLink) => serial(() => start(address, previousLink)),
+    stop: () => serial(() => {
+      if (current) current.gate = null;
+      changed();
+    }),
+    regenerate: options => serial(() => regenerate(options)),
+    shutdown: () => serial(async () => {
+      clearInterval(timer);
+      timer = null;
+      await disconnect(current);
+    }),
+    summary, status,
+    get running() { return !!current?.gate; },
+    qr: () => saved?.qr,
     photo: inbox.photo,
     mark(body) { inbox.mark(body); changed(); },
     remove(body) { inbox.remove(body); changed(); }
