@@ -13,3 +13,4 @@ tools/*.dll
 tools/.downloads/
 tools/.cache/
 !tools/manifest.json
+public/song-ocr/
