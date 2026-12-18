@@ -1,0 +1,42 @@
+{
+  "packages": {
+    "tesseract-wasm": {
+      "version": "0.11.0",
+      "integrity": "sha512-a6TTRXTRKL6/zVa7lijMWEglLipqY10n7kG9QWr7rckknHkox+5PAzLbSluk+MfpbLgeXm6uoDI9ytezmJJr7Q=="
+    },
+    "@tesseract.js-data/eng": {
+      "version": "1.0.0",
+      "integrity": "sha512-mbTumm6KQPUHyzTPQaF3ObXYnx0SqqfV2nabqFVQBwD6Kl7PhGSLSzOlfFTWy0P3BjghaSKA2W9GB19Jk+ZcTg=="
+    },
+    "@tesseract.js-data/ron": {
+      "version": "1.0.0",
+      "integrity": "sha512-UdjCzTs3prY8J5CrCV3tPteGx8aE3TNMypYCtAy5vv4Yc4NlwYQaoDHY87Mo8ORcbAFec6ipRjN63usyuQIH6g=="
+    },
+    "comlink": {
+      "version": "4.4.2",
+      "integrity": "sha512-OxGdvBmJuNKSCMO4NTl1L47VRp6xn2wG4F/2hYzB6tiCb709otOxtEYCSvK80PtjODfXXZu8ds+Nw5kVCjqd2g=="
+    }
+  },
+  "files": {
+    "engine.mjs": {
+      "bytes": 97684,
+      "sha256": "ed6b39d775484081affa3d21bf491f705673c2a3fd616b2f7bce9020ed8eba13"
+    },
+    "tesseract-core.wasm": {
+      "bytes": 1839004,
+      "sha256": "3822dc6ee83d507f2bd2f83b97a3dd5dabf3ea71a9836d951602c9054615137e"
+    },
+    "tesseract-core-fallback.wasm": {
+      "bytes": 1808229,
+      "sha256": "94d9ce820d31a75814d0b4e5d099405b8738b11633bcef8c0d078a53b2b1ded2"
+    },
+    "eng.traineddata": {
+      "bytes": 5199098,
+      "sha256": "5dc5d8d640a212c9d6184921ba103b186f50e0fed9ee716c53e6b312b400d747"
+    },
+    "ron.traineddata": {
+      "bytes": 3051219,
+      "sha256": "d25de8fa98f58eb80365a5c53482a591caf02afd0719a57dcd5eaa081d48486b"
+    }
+  }
+}

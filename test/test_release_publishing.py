@@ -505,6 +505,61 @@ class SourceBindingTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "release kind"):
             self.bind()
 
+    def song_reader(self):
+        self.application_update()
+        root = PUBLISHER.PROJECT
+        inputs = {name: (root / name).read_bytes() for name in
+                  (PUBLISHER.OCR_RECIPE, PUBLISHER.OCR_PINS, "package-lock.json")}
+        self.package["devDependencies"] = json.loads((root / "package.json").read_bytes())["devDependencies"]
+        pins = json.loads(inputs[PUBLISHER.OCR_PINS])
+        for name, details in pins["files"].items():
+            item = dict(details)
+            if name.endswith(".wasm"):
+                item["binaryFormat"] = "webassembly"
+            self.inventory["files"][PUBLISHER.OCR_PREFIX + name] = item
+        return {**self.files, **inputs}
+
+    def test_only_exact_pinned_song_reader_outputs_are_accepted(self):
+        files = self.song_reader()
+        self.write_source(files=files)
+        self.compare()
+        for name in PUBLISHER.OCR_NAMES:
+            key = PUBLISHER.OCR_PREFIX + name
+            for change in ({"sha256": "0" * 64}, {"bytes": 0}, {"binaryFormat": "native-or-archive"}):
+                with self.subTest(path=key, field=list(change)):
+                    modified = copy.deepcopy(self.inventory)
+                    modified["files"][key].update(change)
+                    with self.assertRaisesRegex(RuntimeError, "SongCue signed asset"):
+                        self.compare(modified)
+            missing = copy.deepcopy(self.inventory)
+            del missing["files"][key]
+            with self.assertRaisesRegex(RuntimeError, "Missing or unexpected"):
+                self.compare(missing)
+        for key in ["public/song-ocr/extra.wasm", "public/song-ocr/extra.js",
+                    "public/other.wasm", "server/other.dll", "public/tool.txt"]:
+            extra = copy.deepcopy(self.inventory)
+            extra["files"][key] = dict(extra["files"]["public/song-ocr/tesseract-core.wasm"])
+            with self.assertRaises(RuntimeError):
+                self.compare(extra)
+
+    def test_song_reader_cannot_be_rebound_to_other_source_inputs(self):
+        files = self.song_reader()
+        for key in [PUBLISHER.OCR_RECIPE, PUBLISHER.OCR_PINS, "package-lock.json"]:
+            with self.subTest(name=key):
+                self.write_source(files={**files, key:b"{}"})
+                with self.assertRaisesRegex(RuntimeError, "source input"):
+                    self.compare()
+                self.write_source(files={k:v for k,v in files.items() if k != key})
+                with self.assertRaisesRegex(RuntimeError, "SongCue"):
+                    self.compare()
+        self.write_source(files={**files, "public/song-ocr/engine.mjs":b"void 0;"})
+        with self.assertRaisesRegex(RuntimeError, "editable source"):
+            self.compare()
+        self.package["devDependencies"]["tesseract-wasm"] = "0.0.0"
+        self.write_source(files=files)
+        with self.assertRaisesRegex(RuntimeError, "integrity pins"):
+            self.compare()
+
     def test_application_update_cannot_omit_files_or_change_signed_distribution_metadata(self):
         self.application_update()
         self.write_source()
