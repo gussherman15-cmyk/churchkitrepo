@@ -293,7 +293,11 @@ async function init(){
  if(settings.propresenter?.electionMessageId)checkPP().catch(()=>{});
  setInterval(()=>{if(ppHasBeenTested)checkPP().catch(()=>{});},15000);
  const events=new EventSource('/api/events');events.addEventListener('media',e=>{mediaJobs=JSON.parse(e.data);renderJobs();});events.addEventListener('output',e=>acceptOutput(JSON.parse(e.data)));events.addEventListener('counting',e=>acceptCounting(JSON.parse(e.data)));
- events.addEventListener('settings',e=>{settings=JSON.parse(e.data);notifyVerseSettings();});
+ events.addEventListener('settings',e=>{
+  const old=settings.propresenter||{};
+  settings=JSON.parse(e.data);notifyVerseSettings();
+  if(old.host!==settings.propresenter?.host||old.port!==settings.propresenter?.port)window.SongSearch.settingsChanged();
+ });
  events.addEventListener('songs',e=>window.ChurchKitSongs?.update(JSON.parse(e.data)));
  events.onerror=()=>{$('#status-election').textContent='Local connection interrupted — checking…';};events.onopen=()=>{$('#status-election').textContent=lastSaveError?'Election changes not saved':'Election auto-save ready';};
  performance.mark('churchkit:ready');

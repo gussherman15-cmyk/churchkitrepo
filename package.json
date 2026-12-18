@@ -1,21 +1,24 @@
 {
   "name": "churchkit",
-  "version": "0.6.11",
+  "version": "0.6.12",
   "description": "ChurchKit Windows desktop with VerseCue, VoteCue, MediaCue, AudioCue, SongCue and ProPresenter integration",
   "private": true,
   "main": "desktop/main.cjs",
   "author": "ChurchKit",
   "scripts": {
+    "prestart": "node scripts/stage-song-ocr.cjs",
     "start": "electron .",
+    "prestart:web": "node scripts/stage-song-ocr.cjs",
     "start:web": "node server/index.cjs",
+    "pretest": "node scripts/stage-song-ocr.cjs",
     "test": "node --test test/*.test.cjs",
     "check": "node scripts/check-inline-scripts.cjs",
     "check:package": "node scripts/check-updater-package.cjs",
-    "prebuild:win": "npm run check",
-    "postbuild:win": "node scripts/prepare-updater-build.cjs && npm run check:package",
+    "prebuild:win": "node scripts/stage-song-ocr.cjs && npm run check",
+    "postbuild:win": "node scripts/prepare-updater-build.cjs && npm run check:package && node scripts/stage-song-ocr.cjs --verify",
     "build:win": "electron-builder --win --x64 --dir --publish never",
-    "prebuild:win:folder": "npm run check",
-    "postbuild:win:folder": "node scripts/prepare-updater-build.cjs && npm run check:package",
+    "prebuild:win:folder": "node scripts/stage-song-ocr.cjs && npm run check",
+    "postbuild:win:folder": "node scripts/prepare-updater-build.cjs && npm run check:package && node scripts/stage-song-ocr.cjs --verify",
     "build:win:folder": "electron-builder --win --x64 --dir --publish never",
     "build:win:installer": "electron-builder --prepackaged dist/win-unpacked --win nsis --x64 --publish never",
     "prebuild:win:installer": "npm run build:win",
@@ -24,9 +27,13 @@
   },
   "devDependencies": {
     "@electron/asar": "3.4.1",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/ron": "1.0.0",
     "electron": "45.7.0",
     "electron-builder": "26.18.0",
-    "extract-zip": "2.0.1"
+    "extract-zip": "2.0.1",
+    "playwright-core": "1.65.2",
+    "tesseract-wasm": "0.11.0"
   },
   "build": {
     "appId": "app.churchkit.desktop",
@@ -89,7 +96,7 @@
     "baseRuntimeId": "churchkit-win-x64-e45.7.0-b1",
     "bootstrapApi": 1,
     "dataSchemaVersion": 1,
-    "releaseSequence": 6011
+    "releaseSequence": 6012
   },
   "license": "GPL-3.0-or-later",
   "churchkitDistribution": {

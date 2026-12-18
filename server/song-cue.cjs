@@ -298,6 +298,8 @@ function createSongCue({dataDir, port = PORT, onChange = () => {}}) {
     get running() { return !!current?.gate; },
     qr: () => saved?.qr,
     photo: inbox.photo,
+    reading: inbox.reading,
+    recognise(body) { const value = inbox.recognise(body); changed(); return value; },
     mark(body) { inbox.mark(body); changed(); },
     remove(body) { inbox.remove(body); changed(); }
   };

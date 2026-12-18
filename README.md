@@ -1,14 +1,14 @@
 # ChurchKit for Windows
 
-**Version 0.6.11 · signed update for existing installations · Windows 10/11, x64**
+**Version 0.6.12 · signed update for existing installations · Windows 10/11, x64**
 
 ChurchKit brings scripture, elections, media, local audio streaming and song submissions into one Windows desktop workspace. The English KJV is built in. You can install other Bible translations in VerseCue.
 
-## Install 0.6.11
+## Install 0.6.12
 
-Open **Settings → Updates → Check for updates** in a compatible ChurchKit installation. Choose **Download update**, review **0.6.11**, then choose **Install and restart** when your current work has finished.
+Open **Settings → Updates → Check for updates** in a compatible ChurchKit installation. Choose **Download update**, review **0.6.12**, then choose **Install and restart** when your current work has finished.
 
-For an offline computer, download `ChurchKit-0.6.11.churchkit-update` from the release page on another computer, copy it across, then use **Settings → Updates → Choose update file**. The same signature and compatibility checks apply.
+For an offline computer, download `ChurchKit-0.6.12.churchkit-update` from the release page on another computer, copy it across, then use **Settings → Updates → Choose update file**. The same signature and compatibility checks apply.
 
 The update retains your installed Windows runtime, media tools, settings and saved data. The release contains the signed application update, its verification metadata and the exact application source. It does not include a fresh Windows application ZIP, a 0.3.0 bridge ZIP or media-tool executables. A new installation or a damaged runtime needs a separate full-installation route; this update cannot provide one.
 
@@ -22,6 +22,17 @@ The update retains your installed Windows runtime, media tools, settings and sav
 6. Choose **Close submissions** when finished. Scanning the same QR code now shows a closed message. Select **Open submissions** at the next service. The link and inbox survive restarts and updates. ChurchKit starts with submissions closed and must be running for the phone page to load.
 
 If the PC's address changes, SongCue keeps the original link and warns you. Restore the reserved address to keep using printed copies. Use **Regenerate QR** only to replace the link deliberately. Confirming the change invalidates the previous code and slide, so share new copies. Your inbox stays intact.
+
+### Recognise a song and search ProPresenter
+
+1. In **PresenterLink**, save the host and network API port shown in ProPresenter's network settings. Select **Save & test connection**.
+2. Open **SongCue**. Titles load first. ChurchKit reads the enabled slide text in the background, one presentation at a time. Expand **ProPresenter & photo reading** to pause indexing, refresh changed presentations or clear the local index. Refresh after adding songs or editing lyrics in ProPresenter.
+3. Set **Photo language** to English or Romanian. New photos are read automatically on this PC, including when another ChurchKit tool is active. Opening the inbox also processes pending photos that have never been read.
+4. Choose **Find song** beside a submission. Compare the possible matches with the submitted title, original photo and extracted text. **Read again** lets you try the other language. **Copy text** copies the reading. Photo recognition works best on clear, upright printed lyrics. Check it carefully, especially handwriting, chords or sheet music.
+5. Use **Search songs** without a submission or type in the search field to override a suggestion. Search by title, hymn number or a phrase from the slides. Accents, punctuation and capitalisation are optional. **Use submission** restores the automatic search.
+6. Choose **Preview** to check the words and library. **Prepare in ProPresenter** selects the presentation in the operator interface. Start the first slide yourself in ProPresenter. SongCue never sends a slide trigger.
+
+ChurchKit stores the extracted text with the local inbox entry. Deleting the entry also deletes this text. The separate ProPresenter index under the SongCue data folder keeps titles and slide text for offline searches. A disconnected presentation can show a saved preview. Preparing a song requires a connection. The index is limited to 12,000 presentations and 12 million characters of text, up to 16,000 per song. **Clear local index** leaves the original presentations and inbox intact.
 
 ### Network and storage
 

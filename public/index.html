@@ -99,10 +99,24 @@
    <section class="panel song-inbox">
     <div class="panel-heading">
      <h2>Song inbox</h2>
+     <button class="button small primary" id="find-open"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Search songs</button>
      <div class="song-filters" role="group" aria-label="Filter songs">
       <button aria-pressed="true" id="song-pending">Pending <span>0</span></button>
       <button aria-pressed="false" id="song-done">Done <span>0</span></button>
      </div>
+    </div>
+    <div class="song-tools">
+     <details id="find-tools">
+      <summary>ProPresenter &amp; photo reading</summary>
+      <div class="find-controls">
+       <label for="find-language">Photo language<select id="find-language"><option value="eng">English</option><option value="ron">Romanian</option></select></label>
+       <button class="button small" id="find-refresh">Refresh library</button>
+       <button class="button small" id="find-pause">Pause indexing</button>
+       <button class="text-button" id="find-clear">Clear local index</button>
+      </div>
+      <p>Photos are read on this PC. Song titles load first, then slide text. Set the ProPresenter address in PresenterLink.</p>
+     </details>
+     <p id="find-state" role="status">Connecting to ProPresenter…</p>
     </div>
     <div id="song-list"></div>
     <div class="empty-state" id="song-empty">
@@ -112,6 +126,34 @@
     <p class="song-privacy"><svg><use href="#i-screen"/></svg>Only operators see submissions and alerts. Nothing goes live automatically.</p>
    </section>
   </div>
+  <dialog class="app-dialog" id="find-dialog" aria-labelledby="find-title">
+   <div class="find-heading"><div><h2 id="find-title">Search songs</h2><p id="find-context"></p></div><button class="button small" id="find-close">Close</button></div>
+   <div class="find-workspace">
+    <aside id="find-source" hidden>
+     <button id="find-enlarge" aria-label="Enlarge submitted photo"><img alt="Submitted song" id="find-image"></button>
+     <div class="find-line"><strong>Photo text</strong><button class="text-button" id="find-copy">Copy text</button></div>
+     <p id="find-progress" role="status"></p>
+     <pre id="find-text" tabindex="0"></pre>
+     <div class="find-line">
+      <select id="find-retry-language" aria-label="Read photo in"><option value="eng">English</option><option value="ron">Romanian</option></select>
+      <button class="button small" id="find-read">Read again</button>
+     </div>
+    </aside>
+    <section class="find-search">
+     <label for="find-input">Search ProPresenter</label>
+     <input id="find-input" type="search" maxlength="300" autocomplete="off" placeholder="Type a title, hymn number or lyric">
+     <div class="find-line"><span id="find-info" role="status"></span><button id="find-reset" class="text-button" hidden>Use submission</button></div>
+     <div id="find-results"></div>
+     <p id="find-action" role="status"></p>
+     <p class="find-safe">Prepare selects the song in ProPresenter. You control when the first slide goes live.</p>
+    </section>
+   </div>
+  </dialog>
+  <dialog class="app-dialog" id="find-clear-dialog" aria-labelledby="find-clear-title">
+   <h2 id="find-clear-title">Clear the saved song index?</h2>
+   <p>This removes local copies of ProPresenter titles and lyrics. Your song inbox and ProPresenter library stay intact.</p>
+   <div class="dialog-actions"><button id="find-keep" class="button small" autofocus>Cancel</button><button id="find-confirm" class="button small">Clear local index</button></div>
+  </dialog>
   <dialog class="app-dialog song-viewer" id="song-viewer" aria-labelledby="song-viewer-title">
    <div class="panel-heading"><h2 id="song-viewer-title"></h2><button class="button small" id="song-viewer-close">Close</button></div>
    <div class="song-image-wrap"><img id="song-image" alt=""></div>
@@ -195,5 +237,5 @@
  <button id="song-review" class="button small primary">Review</button>
  <button id="song-dismiss" aria-label="Dismiss song alert">×</button>
 </aside>
-<script src="/votecue.js"></script><script src="/updates.js"></script><script src="/song-cue.js"></script><script src="/app.js"></script><script src="/audio-cue.js"></script>
+<script src="/votecue.js"></script><script src="/updates.js"></script><script src="/song-search.js"></script><script src="/song-cue.js"></script><script src="/app.js"></script><script src="/audio-cue.js"></script>
 </body></html>

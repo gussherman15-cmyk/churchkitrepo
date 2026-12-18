@@ -129,10 +129,28 @@ function createSongInbox(dataDir) {
       throw error;
     }
   }
-  function list() {
-    return load().map(({requestId, ...metadata}) => metadata);
+  // Transcriptions are private inbox data. Keep the singer's original title
+  // and photo intact, and delete the transcription with its parent record.
+  function recognise({id, language, text}) {
+    const record = lookup(id);
+    if (!record.hasPhoto || !['eng', 'ron'].includes(language) ||
+        typeof text !== 'string' || text.length > 12000) throw new Error('Invalid photo transcription.');
+    const clean = text.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+    const recognition = {language, text:clean};
+    save(records.map(r => r === record ? {...record, recognition} : r));
+    return recognition;
   }
-  return {submit, list, photo, mark, remove, pending: () => load().filter(row => !row.done).length};
+  function list() {
+    return load().map(({requestId, recognition, ...metadata}) => {
+      if (recognition) metadata.reading = {language:recognition.language, sample:recognition.text.slice(0, 150)};
+      return metadata;
+    });
+  }
+  function reading(id) {
+    const row = lookup(id);
+    return {title:row.title, text:row.recognition?.text || '', language:row.recognition?.language || ''};
+  }
+  return {submit, list, photo, mark, remove, recognise, reading, pending: () => load().filter(row => !row.done).length};
 }
 
 module.exports = {createSongInbox, reject, MAX_BODY};
