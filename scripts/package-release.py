@@ -185,6 +185,7 @@ const start=8+asarBuffer.readUInt32LE(4),header=JSON.parse(asarBuffer.subarray(1
 const files=Object.create(null);let packageInfo;
 function hash(value){return crypto.createHash('sha256').update(value).digest('hex');}
 function binaryFormat(bytes){
+  if(bytes.subarray(0,8).toString('hex')==='0061736d01000000')return 'webassembly';
   const signatures=['4d5a','7f454c46','feedface','cefaedfe','feedfacf','cffaedfe','cafebabe','bebafeca','cafebabf','bfbafeca','0061736d','213c617263683e0a',
     '504b0304','504b0506','504b0708','1f8b','377abcaf271c','526172211a07','425a68','fd377a585a00','28b52ffd'];
   if(signatures.some(value=>bytes.subarray(0,value.length/2).toString('hex')===value))return 'native-or-archive';
@@ -196,13 +197,61 @@ function walk(node,prefix=''){
   if(prefix==='package.json'){packageInfo=JSON.parse(bytes.toString('utf8'));return;}
   const text=/\.(?:cjs|mjs|js|json|html|css|md|txt|svg)$/.test(prefix)||prefix==='LICENSE';
   const decoded=text?bytes.toString('utf8'):null;
-  files[prefix]={sha256:hash(bytes)};
+  files[prefix]={sha256:hash(bytes),bytes:bytes.length};
   const format=binaryFormat(bytes);if(format)files[prefix].binaryFormat=format;
   if(text&&Buffer.from(decoded,'utf8').equals(bytes))files[prefix].textSha256=hash(Buffer.from(decoded.replace(/\r\n/g,'\n'),'utf8'));
 }
 walk(header);console.log(JSON.stringify({version:manifest.version,package:packageInfo,files}));
 """
     return command_json(["node", "-e", program, str(file)])
+
+
+# These are outputs of one specific offline build step. All other files
+# continue through the ordinary source/native-file checks without exceptions.
+OCR_NAMES = {"engine.mjs", "tesseract-core.wasm", "tesseract-core-fallback.wasm",
+             "eng.traineddata", "ron.traineddata"}
+OCR_PREFIX = "public/song-ocr/"
+OCR_RECIPE = "scripts/stage-song-ocr.cjs"
+OCR_PINS = "scripts/song-ocr-assets.json"
+
+
+def verify_song_reader(inventory: dict, archive: zipfile.ZipFile, prefix: str, package: dict) -> set[str]:
+    """Bind each generated output to the pinned lockfile and reproducible build recipe."""
+    declared = prefix + OCR_PINS in archive.namelist()
+    generated = {name for name in inventory["files"] if name.startswith(OCR_PREFIX)}
+    if not declared and not generated and prefix + OCR_RECIPE not in archive.namelist():
+        return set()  # Existing releases without the reader.
+    if not declared or generated != {OCR_PREFIX + name for name in OCR_NAMES}:
+        raise RuntimeError("Missing or unexpected SongCue reader assets.")
+    if any(name.startswith(prefix + OCR_PREFIX) for name in archive.namelist()):
+        raise RuntimeError("SongCue generated files cannot replace editable source inputs.")
+    for name in (OCR_PINS, OCR_RECIPE, "package-lock.json"):
+        try:
+            source = archive.read(prefix + name).replace(b"\r\n", b"\n")
+        except KeyError as error:
+            raise RuntimeError("Missing SongCue source input: " + name) from error
+        if source != (PROJECT / name).read_bytes().replace(b"\r\n", b"\n"):
+            raise RuntimeError("SongCue source input differs from the release checkout: " + name)
+    pins = json.loads((PROJECT / OCR_PINS).read_bytes())
+    lock = json.loads(archive.read(prefix + "package-lock.json"))["packages"]
+    if set(pins["files"]) != OCR_NAMES or set(pins["packages"]) != {
+            "tesseract-wasm", "@tesseract.js-data/eng", "@tesseract.js-data/ron", "comlink"}:
+        raise RuntimeError("Invalid SongCue dependency inventory.")
+    for name, expected in pins["packages"].items():
+        entry = lock["node_modules/" + name]
+        if (entry.get("version") != expected["version"] or entry.get("integrity") != expected["integrity"]
+                or not expected["integrity"].startswith("sha512-")
+                or (name != "comlink" and package.get("devDependencies", {}).get(name) != entry["version"])):
+            raise RuntimeError("SongCue dependency does not match the version and integrity pins: " + name)
+    for name in OCR_NAMES:
+        item = inventory["files"][OCR_PREFIX + name]
+        expected = pins["files"][name]
+        expected_format = "webassembly" if name.endswith(".wasm") else None
+        if (item.get("binaryFormat") != expected_format or item.get("bytes") != expected["bytes"]
+                or item.get("sha256") != expected["sha256"]
+                or not SOURCE_RULES.SHA256.fullmatch(expected["sha256"])):
+            raise RuntimeError("SongCue signed asset differs from the pinned build output: " + name)
+    return generated
 
 
 def compare_source_inventory(inventory: dict, archive_file: Path, version: str) -> None:
@@ -215,11 +264,13 @@ def compare_source_inventory(inventory: dict, archive_file: Path, version: str) 
         kind = release_kind(source_package)
         if release_kind(packaged) != kind:
             raise RuntimeError("The signed application release kind differs from its corresponding source.")
+        generated = verify_song_reader(inventory, archive, prefix, source_package)
+        direct_files = {name: record for name, record in inventory["files"].items() if name not in generated}
         if kind == "application-update":
-            validate_application_payload(inventory)
+            validate_application_payload({**inventory, "files": direct_files})
             expected = {name[len(prefix):] for name in archive.namelist() if name.startswith(prefix)
                         and not name.endswith("/") and application_payload_path(name[len(prefix):])}
-            actual = set(inventory["files"])
+            actual = set(direct_files)
             if actual != expected:
                 details = []
                 if expected - actual:
@@ -232,7 +283,7 @@ def compare_source_inventory(inventory: dict, archive_file: Path, version: str) 
                 raise RuntimeError("The signed package metadata differs from its corresponding source: " + required)
         if any(key not in source_package or source_package[key] != value for key, value in packaged.items()):
             raise RuntimeError("The signed package contains metadata absent from its corresponding source.")
-        for name, expected in inventory["files"].items():
+        for name, expected in direct_files.items():
             if name.startswith("/") or "\\" in name or any(part in {"", ".", ".."} for part in name.split("/")):
                 raise RuntimeError("The signed source inventory contains an invalid filename.")
             try:
