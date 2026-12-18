@@ -5,6 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {gunzipSync} = require('node:zlib');
+const {createHash} = require('node:crypto');
 const root = path.join(__dirname, '..');
 const target = path.join(root, 'public', 'song-ocr');
 function stage() {
@@ -18,6 +19,10 @@ function stage() {
     const file = language + '.traineddata';
     const source = path.join(modules, '@tesseract.js-data', language, '4.0.0_best_int', file + '.gz');
     fs.writeFileSync(path.join(target, file), gunzipSync(fs.readFileSync(source)));
+  }
+  for (const name of ['engine.mjs', 'tesseract-core.wasm', 'tesseract-core-fallback.wasm', 'eng.traineddata', 'ron.traineddata']) {
+    const bytes = fs.readFileSync(path.join(target, name));
+    console.log('SongCue asset', name, bytes.length, createHash('sha256').update(bytes).digest('hex'));
   }
 }
 
