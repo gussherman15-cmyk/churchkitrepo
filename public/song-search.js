@@ -195,6 +195,7 @@
     const box = make('article','','find-result');
     const text = make('div','');
     text.append(make('strong',item.title), make('span',item.library + ' · ' + item.reason));
+    if (item.excerpt) text.append(make('p', item.excerpt, 'find-excerpt'));
     const preview = make('button','Preview','button small');
     const prepare = make('button','Prepare in ProPresenter','button small primary');
     const controls = make('div','','find-buttons');

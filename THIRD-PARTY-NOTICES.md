@@ -14,6 +14,17 @@ Nayuki and Anthony Fu, under the MIT licence. The unmodified CommonJS file
 from the npm package (dist/index.cjs) and licence are included in
 server/vendor/uqr.cjs and server/vendor/uqr-LICENSE.txt.
 
+## SongCue photo recognition
+
+The Windows build stages tesseract-wasm 0.11.0 (BSD-2-Clause), which
+includes Tesseract, Leptonica and Comlink. The English and Romanian
+trained data come from the 4.0.0_best_int sets in @tesseract.js-data/eng
+and @tesseract.js-data/ron 1.0.0. The browser module is renamed to
+engine.mjs. The two trained data files are decompressed at build time.
+The source links, credits and licence texts are in
+`server/vendor/song-ocr-NOTICES.txt`. No recognition data is fetched
+from third parties at runtime.
+
 ## Desktop runtime
 
 The existing Windows runtime uses Electron 45.7.0 with its upstream license and Chromium third-party notices included by Electron's Windows package. The 0.6.0 application-only update retains that installed runtime and distributes no new Electron runtime copy. Source: https://github.com/electron/electron/tree/v45.7.0 . electron-builder 26.18.0 is a build-time tool; https://github.com/electron-userland/electron-builder . See their upstream licensing for each component.

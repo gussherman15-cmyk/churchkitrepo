@@ -22,9 +22,9 @@ function oneEdit(a, b) {
 function phrases(text) {
   const list = [];
   for (const input of text.split(/[\r\n]/)) {
-    // Skip chord-only lines, hymn-book furniture and short verse markers.
+    // Ignore chords, section labels and short verse markers.
     const line = fold(input.replace(/\[[A-G][^\]]{0,7}\]/g, ' ')).replace(/^\d{1,2} /, '');
-    if (line.length < 5 || !/\p{L}/u.test(line) ||
+    if (line.length < 4 || !/\p{L}/u.test(line) ||
         /^(verse|chorus|bridge|refren|strofa|intro|outro)( \d+)?$/.test(line) ||
         /^(?:[a-g](?:m|maj|min|sus|dim)?\d? *)+$/.test(line)) continue;
     list.push(line.slice(0, 160));
@@ -85,11 +85,22 @@ function search(items, query, text, limit = 20) {
       if (matched) score += matched;
     }
     if (score) {
-      results.push({id:item.id, title:item.title, library:item.library, reason, score,
-        excerpt:(item.lyrics || '').trim().split('\n', 1)[0].slice(0, 100)});
+      results.push({item, reason, score});
     }
   }
-  results.sort((a,b) => b.score - a.score || a.title.localeCompare(b.title) || a.library.localeCompare(b.library));
-  return results.slice(0, limit).map(({score, ...rest}) => rest);
+  results.sort((a,b) => b.score - a.score || a.item.title.localeCompare(b.item.title) ||
+    a.item.library.localeCompare(b.item.library));
+  return results.slice(0, limit).map(({item,reason}) => {
+    const {id,title,library,lyrics} = item;
+    const excerpt = (lyrics || '').split(/\r?\n/).find(line => {
+      if (reason === 'Lyrics') return fold(line).includes(typed);
+      if (reason === 'Photo lyrics') {
+        const normal = fold(line);
+        return Array.from(evidence).some(words => normal.includes(words));
+      }
+      return !!line.trim();
+    });
+    return {id,title,library,reason,excerpt:excerpt?.trim().slice(0,130) || ''};
+  });
 }
 module.exports = {fold, prepare, search};

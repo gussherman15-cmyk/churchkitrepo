@@ -339,8 +339,8 @@ function createChurchKitServer(options={}){
  }
  return {dataDir,mediaDir,toolsDir,server,media,pp,speech,get origin(){return origin;},
   assertCanUpdate,
-  freezeForUpdate(){assertCanUpdate();updateFrozen=true;},
-  cancelUpdate(){updateFrozen=false;},
+  freezeForUpdate(){assertCanUpdate();updateFrozen=true;library.suspend();},
+  cancelUpdate(){updateFrozen=false;library.resume();},
   async listen(port=47821){await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',()=>{server.removeListener('error',reject);resolve();});});serverPort=server.address().port;origin='http://127.0.0.1:'+serverPort;speech.setOrigin(origin);await songs.restore();return origin;},
   async close(){library.close();await songs.shutdown();await audio.stop();await speech.close();for(const res of [...eventClients.keys(),...outputClients.keys()])res.end();await media.shutdown();await new Promise(resolve=>server.close(resolve));}
  };

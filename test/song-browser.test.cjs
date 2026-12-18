@@ -113,10 +113,11 @@ test('operator reads an offline JPEG, finds a library song, previews and prepare
         ctx.fillText('We greet the day together',80,290);
         return canvas.toDataURL('image/jpeg',0.96).split(',')[1];
       });
-      const response = await fetch(url,{method:'POST',headers:{
+      const response = await fetch(url,{method:'POST',signal:AbortSignal.timeout(12000),headers:{
         Origin:new URL(url).origin,'X-SongCue':'1','Content-Type':'application/json'
       },body:JSON.stringify({group:'New group',photo:black,requestId:'1'.repeat(32)})});
       assert.equal(response.status,201);
+      await response.arrayBuffer();
       await page.waitForSelector('#song-alert:visible');
       await page.waitForFunction(async () => {
         const {songs} = await (await fetch('/api/songs')).json();
@@ -139,6 +140,7 @@ test('operator reads an offline JPEG, finds a library song, previews and prepare
     assert.deepEqual(external,[]);
   } finally {
     await browser?.close();
+    app?.server.closeAllConnections();
     await app?.close();
     pp.closeAllConnections();
     await new Promise(resolve=>pp.close(resolve));

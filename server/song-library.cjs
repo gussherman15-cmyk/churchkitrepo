@@ -127,7 +127,7 @@ function createSongLibrary({dataDir, source, delay = 240}) {
           if (!live(c)) throw invalid('PresenterLink changed. Refresh the song library.');
           const entries = await c.api.items(library);
           for (const entry of entries) {
-            if (typeof entry?.uuid !== 'string' || !UUID.test(entry.uuid) || !entry.name?.trim()) continue;
+            if (typeof entry?.uuid !== 'string' || !UUID.test(entry.uuid) || typeof entry.name !== 'string' || !entry.name.trim()) continue;
             const id = entry.uuid.toLowerCase();
             if (items.has(id)) continue;
             if (items.size >= MAX_ITEMS) throw invalid('This library exceeds the limit of 12,000 presentations.');
@@ -158,7 +158,7 @@ function createSongLibrary({dataDir, source, delay = 240}) {
     c.paused = value;
     c.dirty = true;
     if (value) stop(c);
-    else { c.error = ''; scan(c); }
+    else { c.error = ''; if (!c.sync) scan(c); }
     save(c);
     return snapshot(c);
   }
@@ -199,6 +199,8 @@ function createSongLibrary({dataDir, source, delay = 240}) {
     return snapshot(get());
   }
   return {sync, pause, find, preview, focus, clear, invalidate, status:() => snapshot(get()),
+    suspend() { if (current?.job) { current.resume = true; stop(current); } },
+    resume() { if (current?.resume) { current.resume = false; scan(current); } },
     close() { invalidate(); closed = true; }};
 }
 

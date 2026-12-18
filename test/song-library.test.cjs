@@ -131,7 +131,7 @@ test('sync, restart, offline preview, refresh and clear keep the selected host a
   assert.ok(!fs.existsSync(path.join(dataDir,'SongCue','library.json')));
 });
 
-test('pause and cancellation discard late responses, failed refresh preserves older titles', async t=>{
+test('pause and cancellation discard late responses, failed refresh preserves older titles', {timeout:15000}, async t=>{
   const dataDir = data(t);
   let unlock, hit, fail=false;
   const called = new Promise(resolve=>{hit=resolve;});
@@ -158,12 +158,12 @@ test('pause and cancellation discard late responses, failed refresh preserves ol
   assert.equal(index.status().indexed,1);
 });
 
-test('operator authentication and updater guard also protect song lookup, OCR saves and focus',async t=>{
+test('operator authentication and updater guard also protect song lookup, OCR saves and focus',{timeout:20000},async t=>{
   const app = createChurchKitServer({dataDir:data(t),songPort:0});
   const origin = await app.listen(0);
-  t.after(()=>app.close());
+  t.after(async()=>{app.server.closeAllConnections();await app.close();});
   const page = await fetch(origin);
-  const headers = {Origin:origin,Cookie:page.headers.get('set-cookie').split(';')[0],
+  const headers = {Connection:'close',Origin:origin,Cookie:page.headers.get('set-cookie').split(';')[0],
     'Content-Type':'application/json','X-ChurchKit-Client':'1'};
   await page.arrayBuffer();
   const post = (p,h) => fetch(origin+'/api/'+p,{method:'POST',headers:h,body:'{}'});
