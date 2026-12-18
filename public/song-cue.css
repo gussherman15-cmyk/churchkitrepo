@@ -70,3 +70,43 @@
 @media(max-width:960px){.song-layout{display:block}.song-share{position:static}#song-list .song-actions{justify-content:flex-end}.song-filters button{padding:6px 8px}}
 @media(max-height:920px){.song-share{position:static}}
 @media(max-height:795px){.sidebar .nav-item{margin-block:1px;min-height:39px;padding-block:8px}.sidebar .nav-label{margin-top:13px}.sidebar .brand{padding-bottom:14px}.sidebar .workspace{padding-block:12px}}
+.song-inbox .panel-heading{gap:12px;justify-content:flex-start}
+.song-inbox .song-filters{margin-left:auto}
+.song-tools{border-top:1px solid var(--line);padding:13px 20px;background:#15191c}
+.song-tools summary{font-weight:550;font-size:14px;cursor:pointer}
+.song-tools p,#find-dialog p,#find-info{font-size:13px;line-height:1.5;color:var(--muted);margin:5px 0 0;overflow-wrap:anywhere}
+#find-state.find-warning{color:var(--yellow)}
+.find-controls,.find-line,.find-buttons,.find-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.find-controls{justify-content:flex-start;align-items:flex-end;margin:12px 0;gap:10px}
+.find-controls label{font-size:13px;min-width:145px;margin:0}
+.find-controls select,#find-retry-language{padding:6px 10px;font-size:14px;height:36px}
+#song-list .match-hint{display:block;margin-top:8px;font-size:13px;line-height:1.5;color:#d5c4ee}
+#song-list article{flex-wrap:wrap}
+#song-list .song-info{min-width:min(205px,100%)}
+#song-list .song-actions{margin-left:auto}
+#find-dialog{width:min(970px,calc(100vw - 36px));max-width:none;max-height:calc(100vh - 40px);padding:0;border-radius:14px}
+#find-dialog:not(:has(#find-source:not([hidden]))){width:min(695px,calc(100vw - 36px))}
+#find-dialog::backdrop,#find-clear-dialog::backdrop{background:rgba(0,0,0,.68)}
+.find-heading{padding:18px 22px;border-bottom:1px solid var(--line);background:var(--panel)}
+.find-heading h2{margin:0;line-height:1.35}
+.find-heading>div{flex:1;min-width:0}
+.find-workspace{display:flex;align-items:stretch;min-height:min(365px,55vh)}
+.find-workspace>section,#find-source{padding:20px;min-width:0;flex:1}
+#find-source{flex:0 0 34%;background:#121518;border-right:1px solid var(--line)}
+#find-enlarge{width:100%;background:#0c0e10;border-radius:8px;margin:0 0 12px;padding:0;border:1px solid var(--line);cursor:zoom-in}
+#find-image{display:block;margin:auto;width:100%;height:clamp(100px,20vh,195px);object-fit:contain}
+#find-dialog pre{font:inherit;font-size:14px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;user-select:text;background:#101214;padding:13px;border-radius:8px;max-height:26vh;border:1px solid var(--line);margin:10px 0}
+#find-retry-language{width:auto;min-width:100px;flex:1;margin:0}
+#find-source>.find-line:last-child{margin-top:12px}
+.find-search label{margin:0 0 7px}
+.find-search .find-line{margin:5px 0 10px;min-height:30px}
+#find-info{flex:1;margin:0}
+#find-results{max-height:44vh;overflow:auto;scrollbar-gutter:stable}
+.find-result{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:14px;margin-bottom:9px;overflow-wrap:anywhere}
+.find-result strong,.find-result span{display:block}
+.find-result strong{font-size:17px;font-weight:600}
+.find-result span{font-size:13px;color:#c7d9be;margin-top:2px}
+.find-buttons{justify-content:flex-start;margin-top:13px}
+#find-dialog #find-action:not(:empty){padding:10px;color:#e7eddf;background:#2c3930;border-radius:6px;margin-bottom:8px}
+#find-dialog .find-safe{margin-top:14px}
+@media(max-width:850px){.find-workspace{display:block}#find-source{border:0;border-bottom:1px solid var(--line)}#find-image{height:120px}.song-inbox .song-filters{margin-left:0}}

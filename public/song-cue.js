@@ -38,6 +38,7 @@
       el('alert').hidden = false;
     }
     if (panel.classList.contains('active')) void refresh();
+    else if (state.received) window.SongSearch.arrived(state.received.id);
   }
   function review() {
     done = false;
@@ -67,6 +68,10 @@
     when.dateTime = row.createdAt;
     info.append(element('span', 'song-group', row.group), element('h3', '', row.title || 'Photo submitted'), when);
     const actions = element('div', 'song-actions');
+    const hint = element('span', 'match-hint');
+    hint.dataset.entry = row.id;
+    info.append(hint);
+    actions.append(button('Find song', 'button small', () => window.SongSearch.open(row, viewPhoto)));
     if (row.hasPhoto) actions.append(button('View photo', 'button small', () => viewPhoto(row)));
     actions.append(
       button(row.done ? 'Reopen' : 'Mark done', 'button small', () => change('/mark', {id: row.id, done: !row.done})),
@@ -86,6 +91,7 @@
     el('pending').setAttribute('aria-pressed', String(!done));
     const visible = rows.filter(r => r.done === done);
     el('list').replaceChildren(...visible.map(rowFor));
+    window.SongSearch.rows(rows);
     el('empty').hidden = !!visible.length;
     el('empty').querySelector('strong').textContent = done ? 'No completed songs' : rows.length ? 'All caught up' : 'No songs yet';
     el('empty').querySelector('p').textContent = done ? 'Mark a song done to move it here.' : 'New songs appear here as soon as they arrive.';
@@ -256,7 +262,7 @@
     } catch { notify('Could not save the QR slide. Refresh SongCue and try again.', true); }
   };
   window.ChurchKitSongs = {
-    open() { if (latest) done = false; dismiss(); void refresh(); },
+    open() { if (latest) done = false; dismiss(); void refresh(); window.SongSearch.connect(); },
     update
   };
 })();

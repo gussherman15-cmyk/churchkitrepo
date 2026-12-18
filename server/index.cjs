@@ -12,9 +12,10 @@ const {createMediaManager}=require('./media.cjs');
 const {createChromeSpeechBridge}=require('./chrome-speech.cjs');
 const {createAudioCue}=require('./audio-cue.cjs');
 const {createSongCue}=require('./song-cue.cjs');
+const {createSongLibrary}=require('./song-library.cjs');
 const APP_VERSION=require('../package.json').version;
 const DEFAULT_SETTINGS={churchName:'',propresenter:{host:'127.0.0.1',port:1025,scriptureMessageId:'',electionMessageId:'',referenceToken:'Reference',verseToken:'Verse',titleToken:'Title',resultsToken:'Results'}};
-const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.ttf':'font/ttf','.json':'application/json','.mp4':'video/mp4','.mp3':'audio/mpeg'};
+const mime={'.mjs':'text/javascript; charset=utf-8','.wasm':'application/wasm','.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.ttf':'font/ttf','.json':'application/json','.mp4':'video/mp4','.mp3':'audio/mpeg'};
 function createChurchKitServer(options={}){
  const dataDir=path.resolve(options.dataDir||process.env.CHURCHKIT_DATA_DIR||path.join(process.env.APPDATA||path.join(os.homedir(),'.config'),'ChurchKit'));
  const mediaDir=path.resolve(options.mediaDir||path.join(dataDir,'Media'));
@@ -112,6 +113,7 @@ function createChurchKitServer(options={}){
   emit('songs',state);
   if(state.received)options.onSongSubmitted?.(state.pending);
  }});
+ const library=createSongLibrary({dataDir,source:()=>pp.songSource(settings.propresenter)});
  const speech=createChromeSpeechBridge({launcher:options.chromeSpeechLauncher,...options.chromeSpeechOptions});
  function json(res,value,status=200){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value));}
  async function body(req,limit=16*1024*1024){
@@ -161,6 +163,19 @@ function createChurchKitServer(options={}){
      activeWrites++;countedWrite=true;
     }
     if(p==='/api/songs'&&req.method==='GET')return json(res,songs.status());
+    const lyricPath=p.match(/^\/api\/songs\/([a-f0-9-]{36})\/lyrics$/);
+    if(lyricPath&&req.method==='GET')return json(res,songs.reading(lyricPath[1]));
+    if(p==='/api/songs/recognition'&&req.method==='POST')return json(res,songs.recognise(await body(req,80000)));
+    if(p==='/api/song-library'&&req.method==='GET')return json(res,library.status());
+    if(p.startsWith('/api/song-library/')&&req.method==='POST'){
+     const data=await body(req,4096);
+     if(p==='/api/song-library/sync')return json(res,await library.sync(data.refresh===true));
+     if(p==='/api/song-library/pause')return json(res,library.pause(data.paused));
+     if(p==='/api/song-library/clear')return json(res,library.clear());
+     if(p==='/api/song-library/search')return json(res,library.find(data.id?songs.reading(data.id):{query:data.query}));
+     if(p==='/api/song-library/preview')return json(res,await library.preview(data));
+     if(p==='/api/song-library/prepare')return json(res,await library.focus(data));
+    }
     if(p==='/api/songs/qr.svg'&&req.method==='GET'){
      const image=songs.qr();
      if(!image)return json(res,{error:'Open the song form first.'},404);
@@ -220,6 +235,7 @@ function createChurchKitServer(options={}){
      if(!Number.isInteger(next.propresenter.port)||next.propresenter.port<1||next.propresenter.port>65535)throw new Error('Enter a port between 1 and 65535.');
      if(!next.propresenter.host||/[\s/:?#@\\]/.test(next.propresenter.host))throw new Error('Enter a computer address, such as 127.0.0.1 or 192.168.1.20.');
      settings=next;try{writeJSON(settingsFile,settings);}catch(e){settings=old;throw e;}
+     if(old.propresenter.host!==settings.propresenter.host||old.propresenter.port!==settings.propresenter.port)library.invalidate();
      emit('settings',settings);return json(res,settings);
     }
     if(p==='/api/pp/config'&&req.method==='GET')return json(res,settings.propresenter);
@@ -326,7 +342,7 @@ function createChurchKitServer(options={}){
   freezeForUpdate(){assertCanUpdate();updateFrozen=true;},
   cancelUpdate(){updateFrozen=false;},
   async listen(port=47821){await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',()=>{server.removeListener('error',reject);resolve();});});serverPort=server.address().port;origin='http://127.0.0.1:'+serverPort;speech.setOrigin(origin);await songs.restore();return origin;},
-  async close(){await songs.shutdown();await audio.stop();await speech.close();for(const res of [...eventClients.keys(),...outputClients.keys()])res.end();await media.shutdown();await new Promise(resolve=>server.close(resolve));}
+  async close(){library.close();await songs.shutdown();await audio.stop();await speech.close();for(const res of [...eventClients.keys(),...outputClients.keys()])res.end();await media.shutdown();await new Promise(resolve=>server.close(resolve));}
  };
 }
 if(require.main===module){

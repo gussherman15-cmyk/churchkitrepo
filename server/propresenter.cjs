@@ -138,6 +138,16 @@ function normalizeMessage(value) {
   return { ...object, id, tokens: Array.isArray(object.tokens) ? object.tokens : [] };
 }
 
+// These requests are constructed by SongCue, never by the general-purpose
+// Message bridge. In particular, the focus operation has no trigger variant.
+const SONG_UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+function presentationId(value) {
+  if (typeof value !== 'string' || !SONG_UUID.test(value)) {
+    throw new ProPresenterError('Choose a valid ProPresenter presentation.', 'INVALID_PRESENTATION');
+  }
+  return value.toLowerCase();
+}
+
 function createProPresenterLink({ getConfig, fetchImpl = globalThis.fetch } = {}) {
   if (typeof getConfig !== 'function' || typeof fetchImpl !== 'function') {
     throw new TypeError('createProPresenterLink requires getConfig and a fetch implementation.');
@@ -145,6 +155,10 @@ function createProPresenterLink({ getConfig, fetchImpl = globalThis.fetch } = {}
 
   async function perform(config, input = {}) {
     const route = validatedRoute(input.method, input.path);
+    return send(config, route, input);
+  }
+
+  async function send(config, route, input = {}) {
     const target = localTarget(config);
     let body;
     if (route.method === 'POST') body = validateTriggerBody(input.body);
@@ -233,6 +247,68 @@ function createProPresenterLink({ getConfig, fetchImpl = globalThis.fetch } = {}
     return list.map(normalizeMessage);
   }
 
+  // Capture one validated destination for an entire sync. A change of
+  // PresenterLink settings must never mix items from two different computers.
+  function songSource(config) {
+    const {host, port, baseURL} = localTarget(config);
+    const read = async (path, action) => jsonResponse(await send({host, port}, {
+      method: 'GET', path, mutating: false
+    }), action);
+    function list(value) {
+      if (!Array.isArray(value)) throw new ProPresenterError('ProPresenter returned an invalid library.', 'INVALID_RESPONSE');
+      return value.map(item => item?.id || item);
+    }
+    return {
+      key: baseURL,
+      async libraries() {
+        const data = await read('/v1/libraries', 'listing libraries');
+        return list(data?.libraries || data);
+      },
+      async items(library) {
+        // Names are the stable identifier in the current API. For names that
+        // cannot be safely represented as a single segment, use the list index.
+        let key = library?.name;
+        if (typeof key !== 'string' || !key.trim() || key.length > 300 ||
+            /[\/\\%?#\x00-\x1f\x7f]/.test(key) || key === '.' || key === '..') {
+          if (!Number.isSafeInteger(library?.index) || library.index < 0) {
+            throw new ProPresenterError('ProPresenter returned an invalid library identifier.', 'INVALID_RESPONSE');
+          }
+          key = String(library.index);
+        }
+        const data = await read('/v1/library/' + encodeURIComponent(key), 'listing songs');
+        if (data?.updateType && data.updateType !== 'all') {
+          throw new ProPresenterError('ProPresenter returned an incomplete library.', 'INVALID_RESPONSE');
+        }
+        return list(data?.items || data);
+      },
+      async presentation(value) {
+        const id = presentationId(value);
+        const result = await read('/v1/presentation/' + id, 'reading slide text');
+        const data = result?.presentation || result;
+        if (!Array.isArray(data?.groups) || (data.id?.uuid && presentationId(data.id.uuid) !== id)) {
+          throw new ProPresenterError('ProPresenter returned an unexpected presentation.', 'INVALID_RESPONSE');
+        }
+        // Only operator-visible lyrics are indexed. Exclude notes, file paths
+        // and disabled slides, and bound the size of a single preview.
+        let lyrics = '';
+        for (const group of data.groups) {
+          if (!Array.isArray(group?.slides)) continue;
+          for (const slide of group.slides) {
+            if (slide?.enabled === false || typeof slide?.text !== 'string') continue;
+            const line = slide.text.trim();
+            if (line) lyrics += (lyrics ? '\n\n' : '') + line;
+            if (lyrics.length >= 16000) return lyrics.slice(0, 16000);
+          }
+        }
+        return lyrics;
+      },
+      async focus(value) {
+        const id = presentationId(value);
+        await send({host, port}, {method: 'GET', path: '/v1/presentation/' + id + '/focus', mutating: true});
+      }
+    };
+  }
+
   async function show(kind, values) {
     const config = await getConfig() || {};
     const scripture = kind === 'scripture';
@@ -263,6 +339,7 @@ function createProPresenterLink({ getConfig, fetchImpl = globalThis.fetch } = {}
 
   return {
     request,
+    songSource,
     status,
     messages,
     showScripture: ({ reference, text } = {}) => show('scripture', [reference, text]),

@@ -21,17 +21,5 @@ function stage() {
   }
 }
 
-if (require.main === module) {
-  stage();
-  // Resolve the registry checksums when preparing the initial dependency lock.
-  for (const name of ['tesseract-wasm', 'comlink', '@tesseract.js-data/eng', '@tesseract.js-data/ron']) {
-    const entry = require('../package-lock.json').packages['node_modules/' + name];
-    if (!entry.integrity) {
-      const url = 'https://registry.npmjs.org/' + name.replace('/', '%2F') + '/' + entry.version;
-      fetch(url, {signal: AbortSignal.timeout(15000)}).then(r => r.json()).then(pkg => {
-        if (pkg.dist.tarball !== entry.resolved) throw new Error('Unexpected source for ' + name);
-        console.log('OCR lock', name, pkg.version, pkg.dist.integrity);
-      });
-    }
-  }
-}
+if (require.main === module) stage();
+module.exports = {stage};
