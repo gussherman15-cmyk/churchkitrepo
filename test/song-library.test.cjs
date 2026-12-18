@@ -159,9 +159,14 @@ test('pause and cancellation discard late responses, failed refresh preserves ol
 });
 
 test('operator authentication and updater guard also protect song lookup, OCR saves and focus',{timeout:20000},async t=>{
-  const app = createChurchKitServer({dataDir:data(t),songPort:0});
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(),'ck-song-access-'));
+  const app = createChurchKitServer({dataDir,songPort:0});
   const origin = await app.listen(0);
-  t.after(async()=>{app.server.closeAllConnections();await app.close();});
+  t.after(async()=>{
+    // Shutdown persists the media queue in this same temporary directory.
+    try { app.server.closeAllConnections(); await app.close(); }
+    finally { fs.rmSync(dataDir,{recursive:true,force:true}); }
+  });
   const page = await fetch(origin);
   const headers = {Connection:'close',Origin:origin,Cookie:page.headers.get('set-cookie').split(';')[0],
     'Content-Type':'application/json','X-ChurchKit-Client':'1'};
