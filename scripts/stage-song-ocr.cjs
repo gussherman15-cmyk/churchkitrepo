@@ -21,5 +21,20 @@ function stage() {
   }
 }
 
-if (require.main === module) stage();
-module.exports = {stage};
+function verify() {
+  const asar = require('@electron/asar');
+  const file = path.join(root, 'dist', 'win-unpacked', 'resources', 'churchkit-base.asar');
+  for (const name of ['engine.mjs', 'tesseract-core.wasm', 'tesseract-core-fallback.wasm',
+                      'eng.traineddata', 'ron.traineddata']) {
+    const source = fs.readFileSync(path.join(target,name));
+    const bundled = asar.extractFile(file,path.join('public','song-ocr',name));
+    if (!source.length || !source.equals(bundled)) throw new Error('Missing or mismatched SongCue file ' + name);
+  }
+  console.log('Verified both SongCue language models, the OCR module and both WebAssembly builds in the packaged application.');
+}
+
+if (require.main === module) {
+  if (process.argv.includes('--verify')) verify();
+  else stage();
+}
+module.exports = {stage,verify};

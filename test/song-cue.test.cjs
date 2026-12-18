@@ -149,6 +149,9 @@ test('phone form writes once, alerts only the operator and keeps the QR when clo
   assert.match(page.headers.get('content-security-policy'), /img-src 'self' data: blob:/);
   for (const name of ['form.js', 'form.css', 'mark.svg', 'font.ttf']) assert.equal((await fetch(url + '/' + name)).status, 200);
   assert.equal((await fetch(remote + '/api/songs')).status, 404);
+  assert.equal((await fetch(remote + '/api/song-library')).status, 404);
+  assert.equal((await fetch(remote + '/api/song-library/prepare')).status, 404);
+  assert.equal((await fetch(remote + '/song-ocr/eng.traineddata')).status, 404);
   assert.equal((await fetch(remote + '/api/bootstrap')).status, 404);
   assert.equal((await send(entry, {Origin: 'https://example.org'})).status, 403);
   assert.equal((await send(entry, {'X-SongCue': '0'})).status, 403);
@@ -279,4 +282,25 @@ test('a malformed saved link stays offline and does not stop the ChurchKit works
   assert.equal(state.online, false);
   assert.equal(state.url, '');
   assert.match(state.error, /invalid/);
+});
+
+test('operator photo text persists with the original title and cannot outlive a deleted entry',t=>{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'churchkit-transcription-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const inbox = createSongInbox(dir);
+  const row = inbox.submit({...entry,photo});
+  const plain = inbox.submit({...entry,requestId:'b'.repeat(32)});
+  const reading = {id:row.id,language:'ron',text:'Cântă inimă\r\nVersul doi'};
+  assert.throws(()=>inbox.recognise({...reading,language:'../eng'}));
+  assert.throws(()=>inbox.recognise({...reading,text:'x'.repeat(12001)}));
+  assert.throws(()=>inbox.recognise({...reading,id:plain.id}));
+  inbox.recognise(reading);
+  inbox.mark({id:row.id,done:true});
+  const restored = createSongInbox(dir);
+  assert.deepEqual(restored.reading(row.id),{title:entry.title,text:'Cântă inimă\nVersul doi',language:'ron'});
+  assert.equal(restored.list().find(item=>item.id===row.id).reading.language,'ron');
+  restored.remove({id:row.id});
+  assert.throws(()=>restored.reading(row.id));
+  assert.throws(()=>restored.recognise(reading));
+  assert.ok(!fs.readFileSync(path.join(dir,'SongCue','inbox.json'),'utf8').includes('Versul doi'));
 });

@@ -9,6 +9,7 @@ const http = require('node:http');
 const {chromium} = require('playwright-core');
 const {createChurchKitServer} = require('../server/index.cjs');
 const {createSongInbox} = require('../server/song-inbox.cjs');
+const {privateNetworks} = require('../server/private-network.cjs');
 
 const browserPath = [process.env.CHROME_PATH,
   ...[process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean).flatMap(p => [
@@ -17,7 +18,7 @@ const browserPath = [process.env.CHROME_PATH,
 ].find(p => p && fs.existsSync(p));
 
 test('operator reads an offline JPEG, finds a library song, previews and prepares without triggering slides',
-  {timeout:100000}, async t => {
+  {timeout:170000}, async t => {
   if (!browserPath) {
     assert.ok(!(process.platform === 'win32' && process.env.GITHUB_ACTIONS), 'Windows CI needs Chrome or Edge');
     t.skip('Set CHROME_PATH for the browser recognition test');
@@ -96,6 +97,42 @@ test('operator reads an offline JPEG, finds a library song, previews and prepare
     assert.equal(await page.innerText('.find-result strong'),other.name);
     await page.setViewportSize({width:1024,height:720});
     assert.ok(await page.evaluate(()=>document.querySelector('#find-dialog').scrollWidth<=document.querySelector('#find-dialog').clientWidth));
+    await page.click('#find-close');
+    const address = privateNetworks()[0]?.address;
+    if (address) {
+      const url = await page.evaluate(async address => (await window.ChurchKitBridge.request('/api/songs/start',{address})).url, address);
+      await page.locator('.nav-item[data-view="media"]').click();
+      await page.waitForSelector('#view-media.active');
+      const black = await page.evaluate(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width=1420; canvas.height=460;
+        const ctx=canvas.getContext('2d');
+        ctx.fillStyle='#0d0d0d';ctx.fillRect(0,0,1420,460);
+        ctx.fillStyle='white';ctx.font='bold 62px Arial';
+        ctx.fillText('The morning fills the quiet hall',80,180);
+        ctx.fillText('We greet the day together',80,290);
+        return canvas.toDataURL('image/jpeg',0.96).split(',')[1];
+      });
+      const response = await fetch(url,{method:'POST',headers:{
+        Origin:new URL(url).origin,'X-SongCue':'1','Content-Type':'application/json'
+      },body:JSON.stringify({group:'New group',photo:black,requestId:'1'.repeat(32)})});
+      assert.equal(response.status,201);
+      await page.waitForSelector('#song-alert:visible');
+      await page.waitForFunction(async () => {
+        const {songs} = await (await fetch('/api/songs')).json();
+        return /morning fills/i.test(songs[0].reading?.sample);
+      },null,{timeout:47000,polling:400});
+      assert.ok(await page.isVisible('#view-media.active'));
+      assert.ok((await page.innerText('#song-alert-detail')).includes('New group'));
+      await page.click('#song-review');
+      await page.waitForFunction(()=>document.querySelector('.match-hint')?.textContent.includes('Morning Light'));
+      await page.locator('#song-list article').first().getByText('Find song',{exact:true}).click();
+      await page.waitForSelector('.find-result');
+      assert.match(await page.innerText('.find-result span'),/Photo lyrics/);
+      await page.click('#find-close');
+      await page.click('#song-stop');
+      t.diagnostic('Incoming dark-background lyric photo matched while MediaCue remained active.');
+    }
     assert.deepEqual(routes.filter(p=>p.includes('/focus')||p.includes('/trigger')),['/v1/presentation/'+track.uuid+'/focus']);
     assert.equal((await fetch(origin+'/api/output').then(r=>r.json())).mode,'blank');
     assert.deepEqual(errors,[]);
