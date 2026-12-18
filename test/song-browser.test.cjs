@@ -70,7 +70,9 @@ test('operator reads an offline JPEG, finds a library song, previews and prepare
     await page.waitForSelector('#song-list article');
     await page.waitForFunction(()=>/Possible match|Photo needs review|No text found|Photo text/.test(document.querySelector('.match-hint')?.textContent),null,{timeout:48000});
     await page.getByRole('button',{name:'Find song',exact:true}).click();
-    await page.waitForFunction(()=> !!document.querySelector('#find-text').textContent || /Could not|unavailable|No text|timed out/.test(document.querySelector('#find-progress').textContent));
+    // The dialog opens immediately. The saved reading arrives in a separate
+    // operator request, so the initial empty state is not a completed result.
+    await page.locator('#find-text').waitFor({state:'visible'});
     t.diagnostic('Offline reader · ' + await page.innerText('#find-progress'));
     assert.match(await page.textContent('#find-text'), /morning light/i);
     await page.waitForSelector('.find-result');
@@ -83,7 +85,11 @@ test('operator reads an offline JPEG, finds a library song, previews and prepare
     await page.waitForFunction(()=>document.querySelector('#find-action').textContent.includes('Selected in ProPresenter'));
     await page.selectOption('#find-retry-language','ron');
     await page.click('#find-read');
-    await page.waitForFunction(async id => (await fetch('/api/songs/'+id+'/lyrics').then(r=>r.json())).language === 'ron',record.id,{timeout:46000});
+    await page.waitForFunction(async id => {
+      const reading = await fetch('/api/songs/'+id+'/lyrics').then(r=>r.json());
+      return reading.language === 'ron' && reading.text.length > 5 &&
+        document.querySelector('#find-text').textContent === reading.text && !document.querySelector('#find-read').disabled;
+    },record.id,{timeout:46000,polling:250});
     assert.ok((await page.textContent('#find-text')).length > 5);
     await page.click('#find-close');
     await page.waitForSelector('#find-dialog:not([open])',{state:'attached'});
