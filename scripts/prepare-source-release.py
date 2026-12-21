@@ -30,7 +30,7 @@ SCHEMA = 1
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
 VERSION = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
-SOURCE_ROOTS = {".github", "bootstrap", "build", "desktop", "docs", "public",
+SOURCE_ROOTS = {".github", "bootstrap", "build", "desktop", "docs", "native", "public",
                 "release-notes", "scripts", "server", "test", "tools", "updater", "validation"}
 ROOT_FILES = {".gitignore", ".gitattributes", "package.json", "package-lock.json",
               "LICENSE", "COPYING", "NOTICE", "README.md", "THIRD-PARTY-NOTICES.md",
@@ -100,6 +100,8 @@ def source_path(name: str) -> bool:
     safe_path(name)
     parts = PurePosixPath(name).parts
     lower = name.lower()
+    if lower.startswith(("native/target/", "native/desktop/gen/")):
+        return False
     if any(x.lower() in {".git", "node_modules", "dist", "__pycache__", "release-private",
                          ".downloads", ".cache", ".pytest_cache"} for x in parts):
         return False
