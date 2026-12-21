@@ -5,7 +5,8 @@ on:
     branches: [main]
     paths:
       - 'native/**'
-      - 'scripts/native-preview.cjs'
+      - 'scripts/*native-preview.cjs'
+      - 'docs/RUST-PREVIEW.md'
       - 'server/**'
       - 'public/**'
       - 'test/native*.cjs'
@@ -38,8 +39,9 @@ jobs:
           architecture: x64
           package-manager-cache: false
 
-      - name: Cache Cargo downloads and compiled crates
-        uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+      - name: Restore Cargo downloads and compiled crates
+        id: rust-cache
+        uses: actions/cache/restore@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
         with:
           path: |
             ~/.cargo/registry
@@ -55,12 +57,38 @@ jobs:
       - name: Compile and test the audio worker and desktop host
         working-directory: native
         run: |
-          cargo test --locked --workspace
+          cargo test --locked --workspace --release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo build --locked --workspace
+          cargo build --locked --workspace --release
+
+      - name: Cache the compiled Rust dependencies
+        if: steps.rust-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
 
       - name: Verify the native packet format without opening a microphone
-        run: node native/smoke.cjs
+        run: node native/smoke.cjs --release
 
       - name: Start the real Tauri operator window and check WebView2 startup
-        run: node scripts/native-preview.cjs --smoke
+        run: node scripts/native-preview.cjs --smoke --release
+
+      - name: Stage pinned offline assets for the portable preview
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: |
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run stage:ocr
+
+      - name: Assemble and launch the self-contained Windows preview
+        run: |
+          node scripts/package-native-preview.cjs --release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = (Resolve-Path -LiteralPath 'dist/native-preview/ChurchKit Preview.exe').Path
+          $result = Start-Process -FilePath $exe -ArgumentList '--smoke' -PassThru -Wait -WindowStyle Hidden
+          if ($result.ExitCode -ne 0) { throw "Preview failed with exit code $($result.ExitCode)" }

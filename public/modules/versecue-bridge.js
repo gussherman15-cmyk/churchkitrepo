@@ -424,11 +424,7 @@
           this.choice = choice;
           this.controller = new AbortController();
           this.status('starting', 'Opening the shared Windows input…');
-          const response = await fetch('/api/native/verse', {
-            method: 'POST', signal: this.controller.signal,
-            headers: {'Content-Type':'application/json', 'X-ChurchKit-Client':'1'},
-            body: JSON.stringify({deviceId:choice.deviceId})
-          });
+          const response = await choice.openStream(this.controller.signal);
           if (!response.ok) throw Error((await response.json()).error || 'Could not start Windows audio.');
           if (response.headers.get('X-ChurchKit-Format') !== 's16le-16000-mono') throw Error('Unexpected Windows audio format.');
           if (!current()) return false;

@@ -1,6 +1,6 @@
 'use strict';
 
-// Development host only. Installed Electron builds never search for, execute
+// Development and portable preview host. Installed Electron builds never search for, execute
 // or download another runtime. Keep the preview in its own data directory.
 const path = require('node:path');
 const os = require('node:os');
@@ -13,12 +13,14 @@ const {createCapture} = require('../native/worker.cjs');
 async function main() {
   if (process.platform !== 'win32' || process.arch !== 'x64') throw Error('The preview needs 64-bit Windows and x64 Node.');
   const smoke = process.argv.includes('--smoke');
+  const portable = process.argv.includes('--portable');
   const profile = process.argv.includes('--release') ? 'release' : 'debug';
   const root = path.resolve(__dirname, '..');
-  if (!smoke) execFileSync(process.execPath, [path.join(__dirname, 'stage-song-ocr.cjs')], {
+  if (!smoke && !portable) execFileSync(process.execPath, [path.join(__dirname, 'stage-song-ocr.cjs')], {
     cwd: root, windowsHide: true, stdio: 'inherit'
   });
-  const bin = name => path.join(root, 'native', 'target', profile, name + '.exe');
+  const bin = name => portable ? path.join(root, 'runtime', name + '.exe')
+    : path.join(root, 'native', 'target', profile, name + '.exe');
   const audio = bin('churchkit-audio'), desktop = bin('churchkit-preview');
   if (!fs.existsSync(audio) || !fs.existsSync(desktop)) throw Error('Build the native workspace first. See docs/RUST-PREVIEW.md.');
   const dataDir = smoke ? fs.mkdtempSync(path.join(os.tmpdir(), 'ck-native-ci-'))

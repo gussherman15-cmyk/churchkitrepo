@@ -67,7 +67,15 @@
     users++;
     controls();
     let released = false;
-    return {deviceId:input.value, release() {
+    const deviceId = input.value;
+    // Use the operator window's fetch. The VerseCue frame adapts its own HTTP
+    // calls for the ProPresenter connection.
+    return {deviceId, openStream(signal) {
+      return fetch('/api/native/verse', {
+        method:'POST', signal, headers:{'Content-Type':'application/json','X-ChurchKit-Client':'1'},
+        body:JSON.stringify({deviceId})
+      });
+    }, release() {
       if (!released) { released = true; users--; controls(); }
     }};
   }

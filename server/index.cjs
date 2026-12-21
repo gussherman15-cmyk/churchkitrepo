@@ -43,7 +43,7 @@ function createChurchKitServer(options={}){
   return next;
  }
  function writeEvent(res,type,data){
-  if(res.destroyed)return;
+  if(res.destroyed||res.writableEnded)return;
   // A disconnected or stalled projector must not accumulate unlimited images.
   if(res.writableLength>16*1024*1024){res.destroy();return;}
   res.write('event: '+type+'\ndata: '+JSON.stringify(data)+'\n\n');
@@ -84,7 +84,7 @@ function createChurchKitServer(options={}){
    try{writeEvent(res,'songs',songs.summary());}
    catch{writeEvent(res,'songs',{error:'SongCue could not load the inbox. Open SongCue for details.'});}
   }
-  const timer=setInterval(()=>{if(!res.destroyed)res.write(': ping\n\n');},20000);
+  const timer=setInterval(()=>{if(!res.destroyed&&!res.writableEnded)res.write(': ping\n\n');},20000);
   const cleanup=()=>{clients.delete(res);clearInterval(timer);};req.on('close',cleanup);res.on('close',cleanup);
  }
  function currentDraft(){return draft&&draft.baseRevision===designs.revision&&draft.layouts?draft:null;}
@@ -368,7 +368,16 @@ function createChurchKitServer(options={}){
   freezeForUpdate(){assertCanUpdate();updateFrozen=true;library.suspend();},
   cancelUpdate(){updateFrozen=false;library.resume();},
   async listen(port=47821){await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',()=>{server.removeListener('error',reject);resolve();});});serverPort=server.address().port;origin='http://127.0.0.1:'+serverPort;speech.setOrigin(origin);await songs.restore();return origin;},
-  async close(){native?.close();library.close();await songs.shutdown();await audio.stop();await speech.close();for(const res of [...eventClients.keys(),...outputClients.keys()])res.end();await media.shutdown();await new Promise(resolve=>server.close(resolve));}
+  async close(){
+   native?.close();library.close();await songs.shutdown();await audio.stop();await speech.close();
+   // Media shutdown publishes a final change. Detach the event streams first
+   // so it cannot write after end while the browser is still disconnecting.
+   for(const clients of [eventClients,outputClients]){
+    const streams=[...clients.keys()];clients.clear();
+    for(const res of streams)if(!res.writableEnded&&!res.destroyed)res.end();
+   }
+   await media.shutdown();await new Promise(resolve=>server.close(resolve));
+  }
  };
 }
 if(require.main===module){

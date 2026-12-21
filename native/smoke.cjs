@@ -5,7 +5,8 @@ const assert = require('node:assert/strict');
 const {execFileSync} = require('node:child_process');
 const {PacketReader} = require('./worker.cjs');
 
-const exe = path.join(__dirname, 'target', 'debug', 'churchkit-audio.exe');
+const profile = process.argv.includes('--release') ? 'release' : 'debug';
+const exe = path.join(__dirname, 'target', profile, 'churchkit-audio.exe');
 const data = execFileSync(exe, ['self-test'], {windowsHide: true, timeout: 10000});
 const reader = new PacketReader();
 let frames = 0, peak = 0, positive = 0, last = 0;

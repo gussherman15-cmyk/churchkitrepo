@@ -171,3 +171,25 @@ test('preview requires a single-use entry and authenticated POST, then streams o
     fs.rmSync(dir,{recursive:true,force:true});
   }
 });
+
+test('closing a window with both event streams connected does not write after end', {timeout:10000}, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'ck-native-close-'));
+  const app = createChurchKitServer({dataDir:dir});
+  let shutdown;
+  try {
+    const origin = await app.listen(0);
+    const root = await fetch(origin);
+    const cookie = root.headers.get('set-cookie').split(';')[0];
+    await root.text();
+    const headers = {cookie,origin};
+    const operator = await fetch(origin+'/api/events',{headers});
+    const screen = await fetch(origin+'/api/output/events',{headers});
+    shutdown = app.close();
+    const events = await Promise.all([operator.text(),screen.text(),shutdown]);
+    assert.match(events[0],/ChurchKit connected/);
+    assert.match(events[1],/ChurchKit connected/);
+  } finally {
+    await (shutdown || app.close());
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
+});
