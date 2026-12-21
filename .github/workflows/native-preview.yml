@@ -1,0 +1,113 @@
+name: Windows native preview
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - 'scripts/*native-preview.cjs'
+      - 'docs/RUST-PREVIEW.md'
+      - 'server/**'
+      - 'public/**'
+      - 'test/native*.cjs'
+      - '.github/workflows/native-preview.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check out the proposed application
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up the pinned build Node version
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24.24.0'
+          architecture: x64
+          package-manager-cache: false
+
+      - name: Restore Cargo downloads and compiled crates
+        id: rust-cache
+        uses: actions/cache/restore@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: native-preview-${{ runner.os }}-${{ hashFiles('native/**/Cargo.toml', 'native/Cargo.lock') }}
+          restore-keys: native-preview-${{ runner.os }}-
+
+      - name: Check formatting
+        working-directory: native
+        run: cargo fmt --all --check
+
+      - name: Compile and test the audio worker and desktop host
+        working-directory: native
+        run: |
+          cargo test --locked --workspace --release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --locked --workspace --release
+
+      - name: Cache the compiled Rust dependencies
+        if: steps.rust-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
+
+      - name: Verify the native packet format without opening a microphone
+        run: node native/smoke.cjs --release
+
+      - name: Start the real Tauri operator window and check WebView2 startup
+        run: node scripts/native-preview.cjs --smoke --release
+
+      - name: Stage pinned offline assets for the portable preview
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: |
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run stage:ocr
+
+      - name: Assemble and launch the self-contained Windows preview
+        run: |
+          node scripts/package-native-preview.cjs --release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = (Resolve-Path -LiteralPath 'dist/native-preview/ChurchKit Preview.exe').Path
+          $result = Start-Process -FilePath $exe -ArgumentList '--smoke' -PassThru -Wait -WindowStyle Hidden
+          if ($result.ExitCode -ne 0) { throw "Preview failed with exit code $($result.ExitCode)" }
+
+      - name: Check the operator, capture lifecycle and signed updater
+        run: |
+          npm run check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm test
+
+      - name: Save the tested Windows preview and matching source
+        if: >-
+          github.repository == 'gussherman15-cmyk/churchkitrepo' &&
+          github.event.pull_request.number == 15 &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.head_ref == 'feature/rust-audio-tauri-preview'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: ChurchKit-Rust-Preview-Windows-x64
+          path: dist/native-preview/
+          if-no-files-found: error
+          retention-days: 30

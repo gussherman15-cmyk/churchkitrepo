@@ -1,0 +1,21 @@
+{
+  "productName": "ChurchKit Preview",
+  "version": "0.1.0",
+  "identifier": "app.churchkit.rustpreview",
+  "build": {
+    "frontendDist": "http://127.0.0.1:47824/"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "capabilities": []
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": [
+      "../../build/icon.ico",
+      "../../build/icon.png"
+    ]
+  }
+}

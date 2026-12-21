@@ -1,0 +1,10 @@
+[package]
+name = "churchkit-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+cpal = "=0.17.3"
+serde_json = "1"
