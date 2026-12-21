@@ -27,6 +27,7 @@ function go(view,layoutMode){
  history.replaceState(null,'','#'+view);
  syncPreviews();
  if(view==='overview'||view==='election')requestAnimationFrame(scalePreviews);
+ if(view==='audio')void window.ChurchKitAudio?.prepare();
  if(view==='media')checkTools().catch(()=>{});
  if(view==='songs')window.ChurchKitSongs?.open();
  if(view==='settings')void window.ChurchKitUpdates?.open();
@@ -287,6 +288,14 @@ window.addEventListener('message',event=>{
 });
 async function init(){
  try{performance.mark('churchkit:bootstrap-start');bootstrapData=await request('/api/bootstrap');performance.mark('churchkit:bootstrap-ready');settings=bootstrapData.settings;session=bootstrapData.election.session;electionRevision=bootstrapData.election.revision;outputState=bootstrapData.output;countingState=bootstrapData.counting||{visible:false,error:null};mediaJobs=bootstrapData.media;fillSettings();restoreVote();updatePrivatePreview();displayOutputStatus();renderJobs();window.ChurchKitUpdates?.setVersion(bootstrapData.version);
+ if(bootstrapData.nativePreview){
+  window.ChurchKitBridge.nativeAudio=window.ChurchKitAudio.enablePreview();
+  const badge=document.createElement('button');
+  badge.className='button small';badge.textContent='Rust preview · Audio input';
+  badge.title='Separate preview data. Select the input shared by AudioCue and offline VerseCue.';
+  badge.addEventListener('click',()=>go('audio'));
+  $('.top-actions').prepend(badge);
+ }
  $('#output-address').textContent=bootstrapData.outputUrl;$('#output-page-address').textContent=fixedOutputAddress();$('#data-path').textContent=bootstrapData.paths.dataDir;$('#media-path').textContent=bootstrapData.paths.mediaDir;$('#tools-path').textContent=bootstrapData.paths.toolsDir;
  $('#today').textContent=new Date().toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
  go(location.hash.slice(1)||'overview');
@@ -301,6 +310,7 @@ async function init(){
  events.addEventListener('songs',e=>window.ChurchKitSongs?.update(JSON.parse(e.data)));
  events.onerror=()=>{$('#status-election').textContent='Local connection interrupted — checking…';};events.onopen=()=>{$('#status-election').textContent=lastSaveError?'Election changes not saved':'Election auto-save ready';};
  performance.mark('churchkit:ready');
+ if(bootstrapData.nativePreview&&sessionLoaded)await request('/api/native/ready',{});
  if(sessionLoaded&&typeof window.churchkitDesktop?.reportReady==='function')Promise.resolve().then(()=>window.churchkitDesktop.reportReady()).catch(error=>toast('ChurchKit started, but update recovery could not be confirmed. '+error.message,true));
  }catch(e){toast('ChurchKit could not load: '+e.message,true);setSaveStatus('Not connected',true);}
 }

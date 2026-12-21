@@ -407,7 +407,81 @@
     tell({type:'churchkit:verse-output',reference:selection.projectionLabel??selection.label,automatic:!!info.automatic,warning:info.warning});
   }
 
+  // The offline host constructs window.BrowserAudioCapture for each recording.
+  // Supply 16 kHz samples to the existing VoiceSegmenter without changing model,
+  // language, phrase flushing, transcript storage or the Chrome helper.
+  function installSharedInput() {
+    const audio = shell()?.nativeAudio;
+    const BrowserCapture = window.BrowserAudioCapture;
+    if (!audio || !BrowserCapture || !window.VoiceSegmenter) return;
+    window.BrowserAudioCapture = class SharedInput extends BrowserCapture {
+      async prepare(generation, deviceId) {
+        const current = () => this.wanted && !this.destroyed && this.generation === generation;
+        try {
+          const choice = await audio.acquire();
+          if (!current()) { choice?.release(); return false; }
+          if (!choice) return super.prepare(generation, deviceId);
+          this.choice = choice;
+          this.controller = new AbortController();
+          this.status('starting', 'Opening the shared Windows input…');
+          const response = await fetch('/api/native/verse', {
+            method: 'POST', signal: this.controller.signal,
+            headers: {'Content-Type':'application/json', 'X-ChurchKit-Client':'1'},
+            body: JSON.stringify({deviceId:choice.deviceId})
+          });
+          if (!response.ok) throw Error((await response.json()).error || 'Could not start Windows audio.');
+          if (response.headers.get('X-ChurchKit-Format') !== 's16le-16000-mono') throw Error('Unexpected Windows audio format.');
+          if (!current()) return false;
+          this.segmenter = new window.VoiceSegmenter(this.callbacks, this.options);
+          this.status('listening', 'Listening on the shared Windows input');
+          void this.consumeStream(response.body.getReader(), current);
+          return true;
+        } catch (error) {
+          if (!current()) return false;
+          this.wanted = false;
+          await this.release();
+          throw error;
+        }
+      }
+
+      async consumeStream(reader, current) {
+        let low = -1;
+        try {
+          while (current()) {
+            const {done, value} = await reader.read();
+            if (!current()) return;
+            if (done) throw Error('The Windows audio input closed.');
+            // Network read boundaries can split even a single PCM sample.
+            const samples = new Float32Array(Math.floor((value.length + (low >= 0 ? 1 : 0)) / 2));
+            let at = 0;
+            for (const byte of value) {
+              if (low < 0) low = byte;
+              else {
+                samples[at++] = ((low | (byte << 8)) << 16 >> 16) / 32768;
+                low = -1;
+              }
+            }
+            this.segmenter.feed(samples);
+          }
+        } catch (error) {
+          if (current()) this.fail(Error('Windows audio stopped. Check the device in AudioCue. ' + error.message));
+        } finally {
+          reader.releaseLock();
+        }
+      }
+
+      async release() {
+        this.controller?.abort();
+        this.controller = null;
+        this.choice?.release();
+        this.choice = null;
+        await super.release();
+      }
+    };
+  }
+
   function ready() {
+    installSharedInput();
     installAudienceTools();
     const controls = window.VerseCue?.state?.proPresenter;
     if (controls) decorate(controls);

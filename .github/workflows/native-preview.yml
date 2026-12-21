@@ -61,3 +61,6 @@ jobs:
 
       - name: Verify the native packet format without opening a microphone
         run: node native/smoke.cjs
+
+      - name: Start the real Tauri operator window and check WebView2 startup
+        run: node scripts/native-preview.cjs --smoke

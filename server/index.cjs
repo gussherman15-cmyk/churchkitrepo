@@ -208,6 +208,9 @@ function createChurchKitServer(options={}){
      if(p==='/api/songs/delete')songs.remove(action);
      return json(res,songs.status());
     }
+    if(native&&p==='/api/native/ready'&&req.method==='POST'){
+     await body(req,1024);json(res,{ok:true});options.nativePreview.onReady?.();return;
+    }
     if(native&&p==='/api/native/inputs'&&req.method==='GET')return json(res,await native.devices());
     if(native&&p==='/api/native/verse'&&req.method==='POST'){
      const input=await body(req,4096);
@@ -226,7 +229,7 @@ function createChurchKitServer(options={}){
     if(p==='/api/chrome-speech/stop'&&req.method==='POST')return json(res,speech.stop(await body(req,16384)));
     if(p==='/api/chrome-speech/open'&&req.method==='POST'){await body(req,16384);return json(res,await speech.open());}
     if(p==='/api/chrome-speech/events'&&req.method==='GET')return speech.connectOperator(req,res,url);
-    if(p==='/api/bootstrap'&&req.method==='GET')return json(res,{version:APP_VERSION,settings,election,output,counting,layoutRevision:designs.revision,media:media.list(),paths:{dataDir,mediaDir,toolsDir},outputUrl:origin+'/output'});
+    if(p==='/api/bootstrap'&&req.method==='GET')return json(res,{version:APP_VERSION,...(native?{nativePreview:true}:{}),settings,election,output,counting,layoutRevision:designs.revision,media:media.list(),paths:{dataDir,mediaDir,toolsDir},outputUrl:origin+'/output'});
     if(p==='/api/layouts'&&req.method==='GET')return json(res,{...designs,draft:currentDraft(),draftRevision:draftRevision()});
     if(p==='/api/layouts'&&req.method==='POST'){
      const b=await body(req);assertOutputIdle();
