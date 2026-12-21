@@ -92,3 +92,22 @@ jobs:
           $exe = (Resolve-Path -LiteralPath 'dist/native-preview/ChurchKit Preview.exe').Path
           $result = Start-Process -FilePath $exe -ArgumentList '--smoke' -PassThru -Wait -WindowStyle Hidden
           if ($result.ExitCode -ne 0) { throw "Preview failed with exit code $($result.ExitCode)" }
+
+      - name: Check the operator, capture lifecycle and signed updater
+        run: |
+          npm run check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm test
+
+      - name: Save the tested Windows preview and matching source
+        if: >-
+          github.repository == 'gussherman15-cmyk/churchkitrepo' &&
+          github.event.pull_request.number == 15 &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.head_ref == 'feature/rust-audio-tauri-preview'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: ChurchKit-Rust-Preview-Windows-x64
+          path: dist/native-preview/
+          if-no-files-found: error
+          retention-days: 30

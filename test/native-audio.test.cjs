@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {EventEmitter, once} = require('node:events');
+const {EventEmitter} = require('node:events');
 const {PassThrough} = require('node:stream');
 const {setTimeout: pause} = require('node:timers/promises');
 const path = require('node:path');
@@ -190,6 +190,44 @@ test('closing a window with both event streams connected does not write after en
     assert.match(events[1],/ChurchKit connected/);
   } finally {
     await (shutdown || app.close());
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
+});
+
+test('a lost operator window stops native broadcasting while projector disconnects do not', {timeout:15000}, async t => {
+  const {capture,children} = fixture();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'ck-native-lost-'));
+  const entryPath = '/preview/' + 'c'.repeat(64);
+  const app = createChurchKitServer({dataDir:dir,nativePreview:{entryPath,capture}});
+  let timer, events, screen;
+  try {
+    const origin = await app.listen(0);
+    const entry = await fetch(origin+entryPath,{redirect:'manual'});
+    const cookie = entry.headers.get('set-cookie').split(';')[0];
+    const headers = {origin,cookie,'content-type':'application/json','x-churchkit-client':'1'};
+    const get = route => fetch(origin+route,{headers,signal:AbortSignal.timeout(7500)});
+    const state = () => get('/api/audio/status').then(r=>r.json());
+    const address = (await state()).addresses[0];
+    if (!address) return t.skip('No private network adapter.');
+    events = await get('/api/events');
+    screen = await get('/api/output/events');
+    let sequence = 0;
+    timer = setInterval(() => children[0]?.stdout.write(packet(sequence++)),25);
+    const result = await fetch(origin+'/api/audio/start',{method:'POST',headers,
+      body:JSON.stringify({address,deviceId:'mixer'}),signal:AbortSignal.timeout(6500)});
+    assert.equal((await result.json()).nativeActive,true);
+    await screen.body.cancel();
+    await pause(75);
+    assert.ok((await state()).active);
+    await events.body.cancel();
+    await until(() => children[0].killed);
+    assert.equal((await state()).active,false);
+    assert.equal(capture.active,false);
+  } finally {
+    clearInterval(timer);
+    await events?.body.cancel().catch(()=>{});
+    await screen?.body.cancel().catch(()=>{});
+    await app.close();
     fs.rmSync(dir,{recursive:true,force:true});
   }
 });

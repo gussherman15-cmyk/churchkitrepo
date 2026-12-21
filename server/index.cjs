@@ -85,7 +85,17 @@ function createChurchKitServer(options={}){
    catch{writeEvent(res,'songs',{error:'SongCue could not load the inbox. Open SongCue for details.'});}
   }
   const timer=setInterval(()=>{if(!res.destroyed&&!res.writableEnded)res.write(': ping\n\n');},20000);
-  const cleanup=()=>{clients.delete(res);clearInterval(timer);};req.on('close',cleanup);res.on('close',cleanup);
+  const cleanup=()=>{
+   clearInterval(timer);
+   if(!clients.delete(res))return;
+   // Native capture runs outside the renderer. A crashed or reloaded operator
+   // window must never leave it broadcasting unattended. Output viewers do
+   // not own this lease. VerseCue has its own stream and close handler.
+   if(native&&!publicOnly&&!clients.size&&audio.status().nativeActive){
+    void audio.stop('Broadcast stopped because the operator window disconnected.');
+   }
+  };
+  req.on('close',cleanup);res.on('close',cleanup);
  }
  function currentDraft(){return draft&&draft.baseRevision===designs.revision&&draft.layouts?draft:null;}
  function draftRevision(){return draft&&draft.baseRevision===designs.revision&&Number.isSafeInteger(draft.draftRevision)?draft.draftRevision:0;}

@@ -79,3 +79,54 @@ test('Web UI shares the selected Windows input, finalises the last phrase and re
       fs.rmSync(dataDir,{recursive:true,force:true});
     }
   });
+
+test('browser capture preserves order across a delayed request, bounds the queue and clears it on Stop', async () => {
+  const vm = require('node:vm');
+  const script = fs.readFileSync(path.join(__dirname,'..','public','audio-cue.js'),'utf8');
+  const items = {};
+  const $ = id => items[id] ||= {value:'', options:[], replaceChildren(...options) {
+    this.options = options; this.value = options[0]?.value || '';
+  }};
+  let processor, resume, disconnected = false;
+  const sent = [];
+  class Context {
+    constructor() { this.state='running'; this.sampleRate=16000; }
+    async resume() {}
+    createGain() { return {gain:{},connect(){}}; }
+    createMediaStreamSource() { return {connect(){}}; }
+    createScriptProcessor() { return processor = {connect(){}}; }
+    async close() { this.state='closed'; }
+  }
+  const window = {addEventListener(){}};
+  const track = {stop(){disconnected=true;},addEventListener(){}};
+  const mediaDevices = {
+    enumerateDevices:async()=>[],
+    getUserMedia:async()=>({getTracks:()=>[track],getAudioTracks:()=>[track]})
+  };
+  async function fetch(route, options) {
+    if (route.endsWith('/frame')) {
+      const pcm = Buffer.from(JSON.parse(options.body).data,'base64');
+      sent.push(pcm.readInt16LE());
+      if (sent.length === 1 || sent.length === 7) await new Promise(resolve=>{resume=resolve;});
+    }
+    return {ok:true,json:async()=>({active:true,url:'http://test',frames:1,networks:[],addresses:[]})};
+  }
+  vm.runInNewContext(script, {
+    window,document:{getElementById:$},navigator:{mediaDevices},fetch,AudioContext:Context,
+    btoa,AbortController,setInterval(){},Option:class {constructor(text,value){Object.assign(this,{text,value});}}
+  });
+  $('audio-network').value='192.168.0.1';
+  await $('audio-start').onclick();
+  const send = n => processor.onaudioprocess({inputBuffer:{getChannelData:()=>[n/32767]}});
+  for (let i=1; i<=8; i++) send(i);
+  assert.deepEqual(sent,[1]);
+  resume();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(sent,[1,4,5,6,7,8]);
+  send(9); send(10);
+  $('audio-stop').onclick();
+  resume();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(disconnected);
+  assert.deepEqual(sent,[1,4,5,6,7,8,9]);
+});

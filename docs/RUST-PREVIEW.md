@@ -4,7 +4,7 @@ This test build uses the existing ChurchKit interface in a Tauri 2 window. A Rus
 
 ## Try the Windows build
 
-1. Build the portable preview using the steps below or extract a complete preview ZIP to its own folder.
+1. Download **ChurchKit-Rust-Preview-Windows-x64** from the Windows native preview check on [pull request 15](https://github.com/gussherman15-cmyk/churchkitrepo/pull/15). GitHub may require sign-in. Extract the entire ZIP to its own folder. The artifact expires after 30 days. The build instructions below also work from source.
 2. Open **ChurchKit Preview.exe**. The portable test build needs Windows x64 and Microsoft Edge WebView2. It includes its own Node.js runtime. It is unsigned and does not install over the live application.
 3. Select **Rust preview · Audio input** in the top bar. Choose **Windows · Rust** and your mixer. Device selection alone does not begin capture. You can choose **Browser** to compare the existing path.
 4. In VerseCue choose **NVIDIA Parakeet · offline** and install a model in the preview profile. Start a recording. Check that the correct speaker is transcribed.
@@ -23,7 +23,7 @@ This test build uses the existing ChurchKit interface in a Tauri 2 window. A Rus
 
 The Rust worker uses CPAL to open the selected Windows endpoint by ID. It mixes the input channels to mono, applies a low-pass filter and converts to 16 kHz, 16-bit PCM. Each 20 ms packet contains `CKA1`, a little-endian 32-bit sequence and 320 signed little-endian samples. The callback uses a ten-packet channel with nonblocking sends. A full channel drops the incoming packet and the next sequence gap increments the counter.
 
-The Node.js bridge owns one worker per active device, fans out the same PCM to the private listener server and the local transcription stream, and closes the worker when its last subscriber leaves. The browser path has a separate five-buffer queue. Neither path guarantees zero loss if the computer stalls. The preview stores no raw microphone file as part of this routing.
+The Node.js bridge owns one worker per active device, fans out the same PCM to the private listener server and the local transcription stream, and closes the worker when its last subscriber leaves. A lost operator connection stops a native broadcast. Closing the audience screen alone leaves audio alone. The browser path has a separate five-buffer queue. Neither path guarantees zero loss if the computer stalls. The preview stores no raw microphone file as part of this routing.
 
 Parakeet inference and phrase detection still run in the existing VerseCue browser code. The native stream covers offline transcription only. Other recording tools have separate inputs. The Electron Chrome helper, desktop file dialogs, slide PNG export, notifications, signed update installation and rollback do not have Tauri equivalents yet. MediaCue uses separately installed media tools on PATH. The preview retains the Node.js services for voting, songs, projection and storage.
 
