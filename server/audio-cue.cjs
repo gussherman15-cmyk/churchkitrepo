@@ -2,18 +2,20 @@
 const http=require('node:http'),{randomBytes}=require('node:crypto');
 const {privateIP,privateNetworks}=require('./private-network.cjs');
 const PORT=47822;
-function createAudioCue({port=PORT}={}){
+function createAudioCue({port=PORT,native}={}){
+ let lease=null;
  let server=null,token='',address='',last=0,timer=null,clients=new Set(),frames=0,peak=0,error='';
  function networks(){
   return privateNetworks().map(({name,address})=>({name,address}));
  }
- function status(){const n=networks();return {active:!!server?.listening,url:server?.listening?'http://'+address+':'+server.address().port+'/'+token:'',listeners:clients.size,addresses:n.map(x=>x.address),networks:n,port:server?.listening?server.address().port:port,frames,peak,error};}
+ function status(){const n=networks();return {active:!!server?.listening,url:server?.listening?'http://'+address+':'+server.address().port+'/'+token:'',listeners:clients.size,addresses:n.map(x=>x.address),networks:n,port:server?.listening?server.address().port:port,frames,peak,error,...(native?{nativeAvailable:true,nativeActive:!!lease,dropped:lease?.dropped||0}:{})};}
  async function stop(reason=''){
-  clearInterval(timer);timer=null;const old=server;server=null;token='';error=reason;frames=0;peak=0;
+  clearInterval(timer);timer=null;lease?.release();lease=null;const old=server;server=null;token='';error=reason;frames=0;peak=0;
   for(const res of clients)res.end();clients.clear();
   if(old){old.closeAllConnections?.();await new Promise(resolve=>old.close(()=>resolve()));}
  }
- async function start(ip){
+ async function start(ip,deviceId){
+  if(deviceId!==undefined&&!native)throw Error('Windows audio needs the native preview.');
   if(server)throw Error('Stop the existing broadcast first.');
   if(!networks().some(n=>n.address===ip))throw Error('Choose the private network interface (Wi-Fi or Ethernet) used by your listeners.');
   address=ip;token=randomBytes(6).toString('base64url');error='';frames=0;peak=0;
@@ -33,12 +35,29 @@ function createAudioCue({port=PORT}={}){
   last=Date.now();timer=setInterval(()=>{
    if(Date.now()-last>20000){void stop('No microphone audio received. Check your input device and start again.');return;}
    for(const res of clients){if(res.writableLength>65536)res.destroy();else res.write(': ping\n\n');}
-  },2000);timer.unref();return status();
+  },2000);timer.unref();
+  if(deviceId!==undefined){
+   try{
+    lease=native.subscribe(deviceId,bytes=>{
+     if(server===current)publish(bytes,bytes.toString('base64'));
+    },err=>{if(server===current)void stop(err.message);});
+    await lease.ready;
+    if(server!==current)throw Error('Broadcast cancelled.');
+   }catch(err){
+    if(server===current)await stop(err.message);
+    throw err;
+   }
+  }
+  return status();
  }
  function push(data){
   if(!server?.listening)throw Error(error||'Broadcast is off.');
+  if(lease)throw Error('The Windows input is already supplying audio.');
   if(typeof data!=='string'||data.length>40000||!/^[A-Za-z0-9+/]+={0,2}$/.test(data))throw Error('Invalid audio frame.');
   const bytes=Buffer.from(data,'base64');if(!bytes.length||bytes.length%2)throw Error('Invalid PCM frame.');
+  publish(bytes,data);
+ }
+ function publish(bytes,data){
   last=Date.now();frames++;let max=0;for(let i=0;i<bytes.length;i+=2)max=Math.max(max,Math.abs(bytes.readInt16LE(i)));peak=Math.min(100,Math.round(max/32768*100));
   for(const res of clients){if(res.writableLength>65536)res.destroy();else res.write('data: '+data+'\n\n');}
  }

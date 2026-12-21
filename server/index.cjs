@@ -108,7 +108,9 @@ function createChurchKitServer(options={}){
   catch{return 'Scripture is using your saved layout. Clear the old scripture Message in ProPresenter if it is still visible.';}
  }
  const media=options.media||createMediaManager({dataDir,mediaDir,toolsDir,onChange:jobs=>emit('media',jobs)});
- const audio=createAudioCue();
+ const native=options.nativePreview?.capture;
+ let entryPath=options.nativePreview?.entryPath;
+ const audio=createAudioCue({native});
  const songs=createSongCue({dataDir,port:options.songPort,onChange:state=>{
   emit('songs',state);
   if(state.received)options.onSongSubmitted?.(state.pending);
@@ -142,6 +144,17 @@ function createChurchKitServer(options={}){
    const url=new URL(req.url,origin),p=url.pathname;
    const isOutput=p==='/output'||p==='/output.html'||p==='/api/output'||p==='/api/output/events';
    securityHeaders(res,isOutput);
+   // The preview's one-use entry URL is supplied to WebView2 through a private
+   // pipe. Visiting the loopback homepage in another browser cannot grant
+   // microphone access. Audience output stays read-only on its usual routes.
+   if(native){
+    if(entryPath && p===entryPath && req.method==='GET'){
+     entryPath=null;
+     res.writeHead(303,{'Location':'/','Cache-Control':'no-store','Set-Cookie':'churchkit='+cookie+'; HttpOnly; SameSite=Strict; Path=/'});
+     return res.end();
+    }
+    if(!isOutput && (p==='/' || p==='/index.html' || p.startsWith('/preview/')))authorize(req);
+   }
    if(p==='/api/output'&&req.method==='GET'){
     if(url.searchParams.get('since')===output.id){res.writeHead(304,{'Cache-Control':'no-store'});res.end();return;}
     return json(res,output);
@@ -195,8 +208,17 @@ function createChurchKitServer(options={}){
      if(p==='/api/songs/delete')songs.remove(action);
      return json(res,songs.status());
     }
+    if(native&&p==='/api/native/inputs'&&req.method==='GET')return json(res,await native.devices());
+    if(native&&p==='/api/native/verse'&&req.method==='POST'){
+     const input=await body(req,4096);
+     await native.streamToVerse(input.deviceId,res);
+     return;
+    }
     if(p==='/api/audio/status'&&req.method==='GET')return json(res,audio.status());
-    if(p==='/api/audio/start'&&req.method==='POST')return json(res,await audio.start((await body(req,4096)).address));
+    if(p==='/api/audio/start'&&req.method==='POST'){
+     const input=await body(req,4096);
+     return json(res,await audio.start(input.address,input.deviceId));
+    }
     if(p==='/api/audio/stop'&&req.method==='POST'){await body(req,4096);await audio.stop();return json(res,audio.status());}
     if(p==='/api/audio/frame'&&req.method==='POST'){audio.push((await body(req,50000)).data);return json(res,{ok:true});}
     if(p==='/api/chrome-speech/status'&&req.method==='GET')return json(res,await speech.status());
@@ -320,7 +342,7 @@ function createChurchKitServer(options={}){
    let decoded;try{decoded=decodeURIComponent(route);}catch{return json(res,{error:'Invalid path.'},400);}
    const file=path.resolve(publicDir,'.'+decoded);
    if(!file.startsWith(publicDir+path.sep))return json(res,{error:'Not found.'},404);
-   if(p==='/'||p==='/index.html')res.setHeader('Set-Cookie','churchkit='+cookie+'; HttpOnly; SameSite=Strict; Path=/');
+   if(!native&&(p==='/'||p==='/index.html'))res.setHeader('Set-Cookie','churchkit='+cookie+'; HttpOnly; SameSite=Strict; Path=/');
    let stat;try{stat=fs.statSync(file);}catch{return json(res,{error:'Not found.'},404);}
    if(!stat.isFile())return json(res,{error:'Not found.'},404);
    res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream','Content-Length':stat.size,'Cache-Control':'no-cache'});
@@ -332,6 +354,7 @@ function createChurchKitServer(options={}){
  const server=http.createServer(handler);server.requestTimeout=45000;server.headersTimeout=15000;
  function assertCanUpdate(){
   if(songs.running)throw new Error('Close the SongCue form before updating.');
+  if(native?.active)throw new Error('Stop native audio before updating.');
   if(audio.status().active)throw new Error('Stop AudioCue broadcasting before updating.');
   if(speech.recording)throw new Error('Stop Chrome speech recording and let the last phrase save before updating.');
   if(publishing||activeWrites)throw new Error('Wait for the current save, media check or ProPresenter operation to finish before updating.');
@@ -342,7 +365,7 @@ function createChurchKitServer(options={}){
   freezeForUpdate(){assertCanUpdate();updateFrozen=true;library.suspend();},
   cancelUpdate(){updateFrozen=false;library.resume();},
   async listen(port=47821){await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',()=>{server.removeListener('error',reject);resolve();});});serverPort=server.address().port;origin='http://127.0.0.1:'+serverPort;speech.setOrigin(origin);await songs.restore();return origin;},
-  async close(){library.close();await songs.shutdown();await audio.stop();await speech.close();for(const res of [...eventClients.keys(),...outputClients.keys()])res.end();await media.shutdown();await new Promise(resolve=>server.close(resolve));}
+  async close(){native?.close();library.close();await songs.shutdown();await audio.stop();await speech.close();for(const res of [...eventClients.keys(),...outputClients.keys()])res.end();await media.shutdown();await new Promise(resolve=>server.close(resolve));}
  };
 }
 if(require.main===module){

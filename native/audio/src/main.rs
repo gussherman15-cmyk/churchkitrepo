@@ -3,7 +3,7 @@
 
 use churchkit_audio::{Converter, PACKET};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{Device, FromSample, SampleFormat, SizedSample, Stream, StreamConfig};
+use cpal::{Device, FromSample, Sample, SampleFormat, SizedSample, Stream, StreamConfig};
 use serde_json::json;
 use std::error::Error;
 use std::io::{self, Read, Write};
@@ -65,7 +65,9 @@ fn capture(id: &str) -> Result<()> {
         SampleFormat::I24 => open::<cpal::I24>(&device, &config, tx, failed.clone())?,
         SampleFormat::I32 => open::<i32>(&device, &config, tx, failed.clone())?,
         SampleFormat::U16 => open::<u16>(&device, &config, tx, failed.clone())?,
-        other => return Err(format!("Unsupported input format {other:?}. Choose PCM or float.").into()),
+        other => {
+            return Err(format!("Unsupported input format {other:?}. Choose PCM or float.").into())
+        }
     };
     // The parent owns the microphone lease. Losing the parent pipe must close it.
     std::thread::spawn(|| {
@@ -75,7 +77,8 @@ fn capture(id: &str) -> Result<()> {
     stream.play()?;
     let mut out = io::stdout().lock();
     while !failed.load(Ordering::Acquire) {
-        let frame = rx.recv_timeout(Duration::from_secs(3))
+        let frame = rx
+            .recv_timeout(Duration::from_secs(3))
             .map_err(|_| "No audio from the selected input. Reconnect it and retry.")?;
         out.write_all(&frame)?;
         out.flush()?;

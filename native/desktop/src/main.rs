@@ -15,8 +15,11 @@ fn local(url: &Url) -> bool {
 fn entry(text: &str) -> Option<Url> {
     let url: Url = text.trim().parse().ok()?;
     let key = url.path().strip_prefix("/preview/")?;
-    if local(&url) && key.len() == 64 && key.bytes().all(|x| x.is_ascii_hexdigit())
-        && url.query().is_none() && url.fragment().is_none()
+    if local(&url)
+        && key.len() == 64
+        && key.bytes().all(|x| x.is_ascii_hexdigit())
+        && url.query().is_none()
+        && url.fragment().is_none()
     {
         Some(url)
     } else {
@@ -95,7 +98,11 @@ mod tests {
     fn only_accept_a_local_bootstrap() {
         let url = format!("http://127.0.0.1:47824/preview/{}", "a".repeat(64));
         assert!(entry(&url).is_some());
-        for bad in ["https://example.org", "http://localhost:47824", "http://127.0.0.1:47821"] {
+        for bad in [
+            "https://example.org",
+            "http://localhost:47824",
+            "http://127.0.0.1:47821",
+        ] {
             assert!(entry(&url.replace("http://127.0.0.1:47824", bad)).is_none());
         }
         assert!(entry(&(url + "?other")).is_none());

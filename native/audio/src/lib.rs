@@ -65,8 +65,16 @@ impl Converter {
 
     pub fn push(&mut self, mono: f32, mut emit: impl FnMut([u8; PACKET])) {
         let n = self.history.len() / 2;
-        self.cursor = if self.cursor == 0 { n - 1 } else { self.cursor - 1 };
-        let sample = if mono.is_finite() { mono.clamp(-1.0, 1.0) } else { 0.0 };
+        self.cursor = if self.cursor == 0 {
+            n - 1
+        } else {
+            self.cursor - 1
+        };
+        let sample = if mono.is_finite() {
+            mono.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
         self.history[self.cursor] = sample;
         self.history[self.cursor + n] = sample;
         self.remainder += RATE;
@@ -104,7 +112,11 @@ mod tests {
                 assert_eq!(&packet[..4], b"CKA1");
                 let seq = u32::from_le_bytes(packet[4..8].try_into().unwrap());
                 assert_eq!(seq as usize * FRAME, output.len());
-                output.extend(packet[8..].chunks_exact(2).map(|p| i16::from_le_bytes([p[0], p[1]])));
+                output.extend(
+                    packet[8..]
+                        .chunks_exact(2)
+                        .map(|p| i16::from_le_bytes([p[0], p[1]])),
+                );
             });
         }
         output
