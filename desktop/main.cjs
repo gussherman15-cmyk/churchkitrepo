@@ -1,6 +1,7 @@
 'use strict';
 const {app,BrowserWindow,ipcMain,dialog,shell,session,Menu,Notification}=require('electron');
 const {createSongAlert}=require('./song-alert.cjs');
+const {installPermissions}=require('./permissions.cjs');
 const path=require('node:path');
 const fs=require('node:fs');
 const crypto=require('node:crypto');
@@ -57,11 +58,6 @@ app.whenReady().then(async()=>{
   chromeSpeechLauncher=createChromeSpeechLauncher({dataDir:path.join(app.getPath('appData'),'ChurchKit'),trustedOrigin:'http://127.0.0.1:47821'});
   local=createLocalServer();
   await local.listen(47821);
-  session.defaultSession.setPermissionRequestHandler((wc,permission,callback,details)=>{
-   let trusted=false;try{trusted=new URL(details.requestingUrl||wc.getURL()).origin===local.origin;}catch{}
-   callback(trusted&&['media','clipboard-sanitized-write','fullscreen','wakeLockScreen'].includes(permission));
-  });
-  session.defaultSession.setPermissionCheckHandler((wc,permission,requestingOrigin)=>requestingOrigin===local.origin&&['media','clipboard-sanitized-write','fullscreen','wakeLockScreen'].includes(permission));
   ipcMain.handle('churchkit:output',event=>{validateSender(event);showOutput();return true;});
   ipcMain.handle('churchkit:folder',async(event,kind)=>{validateSender(event);const dirs={media:local.mediaDir,data:local.dataDir,tools:local.toolsDir};if(!dirs[kind])throw new Error('Unknown folder.');const error=await shell.openPath(dirs[kind]);if(error)throw new Error(error);return true;});
   ipcMain.handle('churchkit:media',(event,id)=>{validateSender(event);shell.showItemInFolder(local.media.resolveFile(String(id)));return true;});
@@ -116,7 +112,9 @@ app.whenReady().then(async()=>{
    restart:restartForUpdate,onStatus:value=>{if(main&&!main.isDestroyed())main.webContents.send('churchkit:update-status',value);}
   });
   registerUpdateIPC({ipcMain,validateSender,updates});
-  main=new BrowserWindow(options({width:1520,height:980,minWidth:1080,minHeight:700,title:'ChurchKit'}));guard(main);await main.loadURL(local.origin+'/');
+  main=new BrowserWindow(options({width:1520,height:980,minWidth:1080,minHeight:700,title:'ChurchKit'}));guard(main);
+  installPermissions(session.defaultSession,local.origin,main.webContents);
+  await main.loadURL(local.origin+'/');
   Menu.setApplicationMenu(Menu.buildFromTemplate([{label:'ChurchKit',submenu:[{label:'Audience output',click:showOutput},{type:'separator'},{role:'quit'}]},{label:'View',submenu:[{role:'togglefullscreen'},{role:'resetzoom'},{role:'zoomin'},{role:'zoomout'},...(!app.isPackaged?[{role:'toggleDevTools'}]:[])]},{label:'Edit',submenu:[{role:'undo'},{role:'redo'},{type:'separator'},{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]}]));
   main.on('close',event=>{if(!quitting){event.preventDefault();app.quit();}});
   main.on('focus',()=>main.flashFrame(false));
