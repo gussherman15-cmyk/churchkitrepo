@@ -10,7 +10,6 @@ stage('starting Electron');
 app.setPath('userData', root);
 app.disableHardwareAcceleration();
 app.commandLine.appendSwitch('use-fake-device-for-media-stream');
-app.on('window-all-closed', () => {}); // Let server cleanup finish before exiting.
 
 async function verify() {
   stage('starting the local server');
@@ -49,10 +48,13 @@ async function verify() {
     assert.deepEqual(result.rows, result.labels);
     assert.equal(result.count, '1 selected');
     assert.equal(result.link, '');
+    local.assertCanUpdate(); // Also checks that the server has no active broadcast.
   } finally {
-    stage('closing the test window and server');
-    win.destroy();
-    await local.close();
+    // This isolated process owns the controller and its event stream. Stop
+    // accepting requests and close the stream before app.exit destroys the
+    // window, so a keep-alive connection cannot delay the test result.
+    local.server.close();
+    local.server.closeAllConnections();
   }
 }
 
