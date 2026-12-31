@@ -57,7 +57,13 @@ test('AudioCue lists a named microphone in Electron and stays off after refresh'
 }, async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ck-desktop-audio-'));
   t.after(() => fs.rmSync(dir, {recursive: true, force: true, maxRetries: 5}));
-  await promisify(execFile)(require('electron'), [path.join(__dirname, 'electron-microphones.cjs'), dir],
-    {timeout: 45000, windowsHide: true});
-  assert.equal(fs.readFileSync(path.join(dir, 'result.txt'), 'utf8'), 'passed');
+  const result = path.join(dir, 'result.txt');
+  try {
+    await promisify(execFile)(require('electron'), [path.join(__dirname, 'electron-microphones.cjs'), dir],
+      {timeout: 45000});
+  } catch (error) {
+    const stage = fs.existsSync(result) ? fs.readFileSync(result, 'utf8') : 'launching Electron';
+    throw new Error('Desktop microphone test failed while ' + stage, {cause: error});
+  }
+  assert.equal(fs.readFileSync(result, 'utf8'), 'passed');
 });
