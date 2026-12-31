@@ -1,6 +1,6 @@
 {
   "name": "churchkit",
-  "version": "0.6.13",
+  "version": "0.6.14",
   "description": "ChurchKit Windows desktop with VerseCue, VoteCue, MediaCue, AudioCue, SongCue and ProPresenter integration",
   "private": true,
   "main": "desktop/main.cjs",
@@ -97,7 +97,7 @@
     "baseRuntimeId": "churchkit-win-x64-e45.7.0-b1",
     "bootstrapApi": 1,
     "dataSchemaVersion": 1,
-    "releaseSequence": 6013
+    "releaseSequence": 6014
   },
   "license": "GPL-3.0-or-later",
   "churchkitDistribution": {

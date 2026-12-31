@@ -112,13 +112,21 @@
     else controls();
   }
 
-  async function devices() {
+  const exactInput = d => d.deviceId && !['default', 'communications'].includes(d.deviceId);
+
+  async function devices(probeTrack) {
     const ticket = ++revision;
     const all = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
     if (ticket !== revision) return;
     // Chromium lists the system and communications defaults a second time.
     // Open only exact device IDs so a default change cannot silently reroute a live mic.
-    const inputs = all.filter(d => d.deviceId && !['default', 'communications'].includes(d.deviceId));
+    const inputs = all.filter(exactInput);
+    // An explicit access check can return a usable track before the list
+    // exposes individual IDs. Never substitute a moving Windows default.
+    if (!inputs.length && probeTrack?.readyState === 'live') {
+      const settings = probeTrack.getSettings();
+      if (exactInput(settings)) inputs.push({deviceId: settings.deviceId, label: probeTrack.label});
+    }
     const group = all.find(d => d.deviceId === 'default')?.groupId;
     const preferred = inputs.find(d => group && d.groupId === group) || inputs[0];
     for (const [id, row] of rows) {
@@ -145,7 +153,9 @@
     enable.hidden = inputs.length > 0;
     help.textContent = inputs.length
       ? 'Select one or more inputs. Each meter shows the signal before volume and mute.'
-      : 'Connect your microphones and allow access to list them. This check does not broadcast.';
+      : probeTrack
+        ? 'The microphone opened, but individual inputs are still hidden. Refresh devices or reconnect the microphone and try again.'
+        : 'Connect your microphones and allow access to list them. This check does not broadcast.';
     controls();
   }
 
@@ -157,7 +167,7 @@
     let probe;
     try {
       probe = await navigator.mediaDevices.getUserMedia({audio: true, video: false});
-      await devices();
+      await devices(probe.getAudioTracks()[0]);
     } catch (error) {
       warn('Check microphone access in Windows and try again. ' + error.message);
     } finally {
@@ -286,13 +296,13 @@
   const report = error => warn(error.message);
   function prepare() {
     void refresh().catch(report);
-    void devices().catch(report);
+    if (!probing) void devices().catch(report);
   }
   $('audio-refresh').onclick = prepare;
   document.querySelector('[data-view="audio"]').addEventListener('click', prepare);
   if (location.hash === '#audio') prepare();
   navigator.mediaDevices?.addEventListener('devicechange', () => {
-    if (current || $('view-audio').classList.contains('active')) void devices().catch(report);
+    if (!probing && (current || $('view-audio').classList.contains('active'))) void devices().catch(report);
   });
   setInterval(() => {
     if (current?.live || external) void refresh().catch(report);

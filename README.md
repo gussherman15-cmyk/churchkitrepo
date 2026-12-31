@@ -1,20 +1,20 @@
 # ChurchKit for Windows
 
-**Version 0.6.13 · signed update for existing installations · Windows 10/11, x64**
+**Version 0.6.14 · signed update for existing installations · Windows 10/11, x64**
 
 ChurchKit brings scripture, elections, media, local audio streaming and song submissions into one Windows desktop workspace. The English KJV is built in. You can install other Bible translations in VerseCue.
 
-## Install 0.6.13
+## Install 0.6.14
 
-Open **Settings → Updates → Check for updates** in a compatible ChurchKit installation. Choose **Download update**, review **0.6.13**, then choose **Install and restart** when your current work has finished.
+Open **Settings → Updates → Check for updates** in a compatible ChurchKit installation. Choose **Download update**, review **0.6.14**, then choose **Install and restart** when your current work has finished.
 
-For an offline computer, download `ChurchKit-0.6.13.churchkit-update` from the release page on another computer, copy it across, then use **Settings → Updates → Choose update file**. The same signature and compatibility checks apply.
+For an offline computer, download `ChurchKit-0.6.14.churchkit-update` from the release page on another computer, copy it across, then use **Settings → Updates → Choose update file**. The same signature and compatibility checks apply.
 
 The update retains your installed Windows runtime, media tools, settings and saved data. The release contains the signed application update, its verification metadata and the exact application source. It does not include a fresh Windows application ZIP, a 0.3.0 bridge ZIP or media-tool executables. A new installation or a damaged runtime needs a separate full-installation route; this update cannot provide one.
 
 ## AudioCue
 
-1. Connect the microphones to the ChurchKit PC and open **AudioCue**. Choose **Enable microphones** if prompted. The access check closes the microphone without starting a broadcast.
+1. Connect the microphones to the ChurchKit PC and open **AudioCue**. Choose **Enable microphones** if prompted. The access check closes the microphone without starting a broadcast. If you only see one input while Windows finishes listing the others, choose **Refresh devices**.
 2. Tick the Windows audio inputs you want to share. For example, select both the pulpit and choir mics. An interface that Windows exposes as one recording device appears as one input. VerseCue keeps its own microphone selection.
 3. Get permission to broadcast. Choose the Wi-Fi or Ethernet adapter used by your listeners, then **Start broadcast**. If a selected mic fails to open, check the device or untick it and try again.
 4. Choose **Copy link**. Anyone on the private network with the link can listen. Listeners open it in a browser and tap **Listen**. Keep TCP port 47822 on your trusted private network.

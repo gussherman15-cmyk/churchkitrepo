@@ -24,7 +24,8 @@ function testMicrophones() {
   ];
   const state = window.mics = {allowed: false, blocked: 'b', streams: {}, requests: []};
   navigator.mediaDevices.enumerateDevices = async () => state.allowed ?
-    devices.map(([deviceId, label, groupId]) => ({kind: 'audioinput', deviceId, label, groupId})) :
+    devices.slice(0, state.aliasesOnly ? 2 : devices.length)
+      .map(([deviceId, label, groupId]) => ({kind: 'audioinput', deviceId, label, groupId})) :
     [{kind: 'audioinput', deviceId: '', groupId: '', label: ''}];
   navigator.mediaDevices.getUserMedia = async ({audio, video}) => {
     const id = audio === true ? 'probe' : audio.deviceId.exact;
@@ -41,7 +42,7 @@ function testMicrophones() {
     await context.resume();
     const [track] = destination.stream.getAudioTracks();
     const settings = track.getSettings();
-    track.getSettings = () => ({...settings, deviceId: id});
+    track.getSettings = () => ({...settings, deviceId: id === 'probe' ? state.probeId : id});
     const stop = track.stop.bind(track);
     track.stop = () => {
       stop();
@@ -118,7 +119,20 @@ test('AudioCue mixes independent mics, handles live edits and releases all captu
       Object.entries(window.mics.streams).map(([id, track]) => [id, track.readyState])
     ));
     await page.goto(origin + '/#audio');
+    await page.evaluate(() => { window.mics.aliasesOnly = true; window.mics.probeId = 'default'; });
     await page.click('#audio-enable');
+    await page.waitForFunction(() => document.querySelector('#audio-help').textContent.includes('still hidden'));
+    assert.equal(await page.isDisabled('#audio-start'), true);
+    assert.equal((await tracks()).probe, 'ended');
+    // The capture track can identify the device before enumerateDevices does.
+    await page.evaluate(() => { window.mics.probeId = 'a'; });
+    await page.click('#audio-enable');
+    await page.waitForSelector('#audio-inputs input:checked');
+    assert.equal(await page.locator('#audio-inputs input[type=checkbox]').count(), 1);
+    assert.equal((await tracks()).probe, 'ended');
+    assert.equal(starts, 0);
+    await page.evaluate(() => { window.mics.aliasesOnly = false; });
+    await page.click('#audio-refresh');
     const pulpit = page.getByRole('checkbox', {name: 'Pulpit'});
     const choir = page.getByRole('checkbox', {name: 'Choir'});
     const lectern = page.getByRole('checkbox', {name: 'Lectern'});
