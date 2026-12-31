@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ChurchKit</title><link rel="icon" href="/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/votecue.css"><link rel="stylesheet" href="/updates.css"><link rel="stylesheet" href="/song-cue.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ChurchKit</title><link rel="icon" href="/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/votecue.css"><link rel="stylesheet" href="/updates.css"><link rel="stylesheet" href="/song-cue.css"><link rel="stylesheet" href="/audio-cue.css"></head>
 <body>
 <svg class="icon-defs" aria-hidden="true"><defs>
 <symbol id="i-song" viewBox="0 0 24 24"><path d="M9 17V5l12-2v12M9 9l12-2"/><ellipse cx="6" cy="17.5" rx="3" ry="2.5"/><ellipse cx="18" cy="15.5" rx="3" ry="2.5"/></symbol>
@@ -205,7 +205,52 @@
  <section class="panel queue-panel"><div class="panel-heading"><h2>Download queue</h2><span class="subtle" id="jobs-summary">No downloads yet</span></div><div id="media-jobs"><div class="empty-state"><svg><use href="#i-download"/></svg><strong>No downloads yet.</strong><p>Add a video link above to get started.</p></div></div></section></div>
  <aside><section class="panel"><div class="panel-heading"><h2>Download tools</h2><button class="text-button" id="refresh-tools">Check again</button></div><p id="media-tools-summary" class="inset-help">Tools not checked yet.</p><details class="disclosure tools-details"><summary>Tool details</summary><div id="dependency-list" class="dependency-list">Tool availability has not been checked.</div></details></section><section class="panel compact-panel"><h3>Into ProPresenter</h3><p>When a download finishes, use <strong>Show file</strong> and drag the MP4 or MP3 into ProPresenter’s media bin or playlist.</p><p class="subtle">The download queue does not trigger media on the live screen.</p></section></aside></div>
  </section>
- <section class="view" id="view-audio"><div class="compact-heading"><div><h1>AudioCue</h1><p>Share live audio on your local network.</p></div></div><section class="panel compact-panel"><p>Choose the same physical audio input as VerseCue. Anyone with the generated link on your private network can listen. Obtain permission before broadcasting.</p><label>Audio input<select id="audio-input"></select></label><label>Network interface<select id="audio-network"></select></label><button class="button" id="audio-refresh">Refresh devices</button> <button class="button" id="audio-start">Start broadcast</button> <button class="button" id="audio-stop" disabled>Stop broadcast</button><p id="audio-status" role="status">Broadcast off</p><label>Input level<meter id="audio-level" min="0" max="100" value="0"></meter></label><label>Listener link<input id="audio-link" readonly></label><button class="button" id="audio-copy">Copy link</button><p class="inset-help">Open the link in Safari, Chrome or another browser on the same network, including the http:// prefix, then tap Listen. If the page cannot open, select the matching Wi-Fi/Ethernet adapter (not a VPN), allow incoming TCP port 47822 on the Windows private network, and check that guest Wi-Fi does not isolate devices. Do not expose the port to the internet.</p></section></section>
+ <section class="view" id="view-audio">
+  <div class="compact-heading">
+   <div><h1>AudioCue</h1><p>Mix microphones into one live stream for your local network.</p></div>
+   <button class="button" id="audio-refresh">Refresh devices</button>
+  </div>
+  <div class="audio-layout">
+   <section class="panel">
+    <div class="panel-heading"><h2>Microphones</h2><span class="subtle" id="audio-count"></span></div>
+    <p class="inset-help" id="audio-help">Select one or more inputs. You can adjust each one during the broadcast.</p>
+    <button class="button" id="audio-enable" hidden>Enable microphones</button>
+    <p id="audio-warning" role="alert" hidden></p>
+    <div id="audio-inputs"></div>
+    <template id="audio-channel">
+     <div class="audio-channel">
+      <div class="audio-source">
+       <label class="checkbox-label"><input type="checkbox"><strong></strong></label>
+       <meter min="0" max="100" value="0"></meter>
+      </div>
+      <div class="audio-controls">
+       <input type="range" min="0" max="100" value="100" step="1">
+       <span class="audio-percent">100%</span>
+       <button class="button small" aria-pressed="false">Mute</button>
+      </div>
+     </div>
+    </template>
+    <div class="audio-master"><label for="audio-level">Broadcast level</label><meter id="audio-level" min="0" max="100" value="0"></meter></div>
+   </section>
+   <aside class="panel compact-panel audio-broadcast">
+    <h2>Broadcast</h2>
+    <p id="audio-status" role="status">Broadcast off</p>
+    <label>Network interface<select id="audio-network"></select></label>
+    <button class="button primary full" id="audio-start" disabled>Start broadcast</button>
+    <button class="button full" id="audio-stop" hidden>Stop broadcast</button>
+    <p class="subtle">Anyone with the link on your private network can listen. Get permission before broadcasting.</p>
+    <div class="audio-share">
+     <label for="audio-link">Listener link</label>
+     <input id="audio-link" readonly placeholder="Available when live">
+     <button class="button full" id="audio-copy" disabled>Copy link</button>
+    </div>
+    <details class="disclosure"><summary>Connecting listeners</summary>
+     <p>Join the same Wi-Fi, open the full link in Safari, Chrome or another browser and tap <strong>Listen</strong>.</p>
+     <p>If the page cannot open, select the matching Wi-Fi or Ethernet adapter, allow incoming TCP port 47822 on the Windows private network and check for guest Wi-Fi isolation. Keep the port off the internet.</p>
+    </details>
+   </aside>
+  </div>
+ </section>
  <section class="view" id="view-presenter"><div class="compact-heading"><div><h1>PresenterLink</h1><p>Use your ChurchKit screen in ProPresenter. Scripture always uses your saved ChurchKit layout.</p></div></div><section class="panel compact-panel"><h2>Layouts and animated counting</h2><p>Add a <strong>Web page fill</strong> to a ProPresenter slide and use <code>http://127.0.0.1:47821/output</code>. Run ChurchKit and ProPresenter on the same computer. Your saved layouts and live +1 changes appear through that page.</p><p>Do not overlay a scripture Message on this web page. VerseCue Show and Auto-show replace the current scripture on the page. Optional election Messages send text only.</p><button class="text-button" data-view="layouts">Open screen editor →</button></section>
  <form id="presenter-form"><div class="settings-layout"><div><section class="panel settings-panel"><div class="panel-heading"><h2>ProPresenter connection</h2></div><div class="form-grid address-grid"><label>Computer address<input id="pp-host" value="127.0.0.1" required placeholder="127.0.0.1"></label><label>Network port<input id="pp-port" type="number" min="1" max="65535" value="1025" required></label></div><p class="inset-help">In ProPresenter, enable Network in Settings. Copy the port shown there. Use 127.0.0.1 when both apps run on this PC.</p><div class="button-pair"><button type="button" class="button primary" id="pp-connect">Save & test connection</button><button type="button" class="button" id="pp-refresh-messages">Refresh Messages</button></div><p id="pp-status" class="status-text" role="status">Connection has not been tested.</p></section>
  <section class="panel settings-panel"><div class="panel-heading"><h2>Optional election Message</h2><span class="subtle">Not required for layouts</span></div><div class="form-grid"><label>Legacy scripture Message (cleanup only)<select id="pp-scripture-message"><option value="">Connect to choose a Message</option></select></label><label>Election Message<select id="pp-election-message"><option value="">Connect to choose a Message</option></select></label></div><details class="disclosure advanced-fields"><summary>Custom token names</summary><p class="inset-help">Leave these names unchanged unless your ProPresenter templates use different names.</p><div class="form-grid"><label>Reference token<input id="pp-reference-token" value="Reference" required></label><label>Verse text token<input id="pp-verse-token" value="Verse" required></label><label>Election title token<input id="pp-title-token" value="Title" required></label><label>Election results token<input id="pp-results-token" value="Results" required></label></div></details><p class="inset-help">ChurchKit attempts to clear the old scripture Message once when scripture is first shown. If it remains visible, clear it in ProPresenter or disable Messages in your scripture Look. Keep the election Message separate.</p><button class="button primary" type="submit">Save configuration</button><p id="pp-save-status" class="status-text" role="status"></p></section></div>
@@ -237,5 +282,5 @@
  <button id="song-review" class="button small primary">Review</button>
  <button id="song-dismiss" aria-label="Dismiss song alert">×</button>
 </aside>
-<script src="/votecue.js"></script><script src="/updates.js"></script><script src="/song-search.js"></script><script src="/song-cue.js"></script><script src="/app.js"></script><script src="/audio-cue.js"></script>
+<script src="/votecue.js"></script><script src="/updates.js"></script><script src="/song-search.js"></script><script src="/song-cue.js"></script><script src="/app.js"></script><script src="/audio-mixer.js"></script><script src="/audio-cue.js"></script>
 </body></html>
